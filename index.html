@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control de Facturación de Farmacia</title>
+<meta name="claude:search" content="Herramienta de control de facturación de medicamentos ambulatorios. Se fotografían recetas y tickets con el celular, se validan reglas de dispensa y se arman planillas de débitos y cierre. Estética de sistema administrativo azul.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--az:#1976d2;--az2:#64b5f6;--am:#ffc107;--bg:#fafaf8;--ln:#e0e0e0;--tx:#333;--gr:#8a8a8a;--ro:#c62828;--ve:#2e7d32}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 Roboto,Arial,sans-serif}
+header{background:var(--az);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px;font-size:20px;font-weight:700}
+.logo{width:28px;height:28px;background:linear-gradient(var(--am),var(--am)) 0 9px/10px 10px,linear-gradient(var(--am),var(--am)) 12px 0/13px 13px,linear-gradient(var(--am),var(--am)) 12px 15px/13px 13px;background-repeat:no-repeat}
+#who{margin-left:auto;font-size:12px;font-weight:400;text-align:right}
+.wrap{display:flex;min-height:90vh}aside{width:52px;background:#f1f1ef;text-align:center;padding-top:14px;font-size:22px;flex:none}
+aside a{text-decoration:none;color:#444}
+main{flex:1;min-width:0;padding:14px}
+.mod{color:var(--gr);font-weight:700;font-size:16px;text-transform:uppercase}
+nav{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:8px;color:#555;font:inherit;cursor:pointer}
+nav button.on{border-color:var(--az);color:var(--az);font-weight:500}
+.banner{background:var(--az);color:#fff;font-size:20px;font-weight:700;padding:13px 10px;border-radius:2px;margin-bottom:14px}
+.panel{background:#fff;border:1px solid var(--ln);margin-bottom:14px}.panel>h2{margin:0;background:var(--az2);color:#fff;font-size:13px;font-weight:500;padding:8px 12px}
+.body{padding:12px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+label{font-size:12px;color:#666;display:block}
+input,select,textarea{width:100%;font:inherit;border:0;border-bottom:1px solid #bbb;background:transparent;padding:6px 2px;color:var(--tx)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--az2)}
+.b{background:var(--az);color:#fff;border:0;border-radius:3px;padding:9px 14px;font:inherit;cursor:pointer;display:inline-block}
+.b.y{background:var(--am);color:#222}.b.r{background:var(--ro)}.b:disabled{opacity:.5}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid var(--ln);padding:6px 8px;text-align:left;font-size:13px;white-space:nowrap}
+td.w{white-space:normal;min-width:220px}tbody tr{cursor:pointer}tr.sel{background:var(--am)}
+.res{list-style:none;margin:0;padding:0}.res li{padding:7px 10px;border-left:4px solid;margin-bottom:5px;background:#fff}
+.e{border-color:var(--ro);background:#fdecea!important}.p{border-color:var(--am);background:#fff8e1!important}.o{border-color:var(--ve);background:#edf7ed!important}
+.tag{font-weight:700}.note{font-size:12px;color:#666}.tot{font-size:18px;font-weight:700}
+.ren{border-bottom:1px solid var(--ln);padding:8px 0}
+footer{font-size:11px;color:var(--gr);padding:10px 0}
+.hide{display:none!important}
+.lupa{background:none;border:0;color:var(--az);font:12px Roboto,Arial;padding:4px 0;cursor:pointer}
+#visor{position:fixed;top:0;right:0;width:min(520px,100%);background:#fff;border:2px solid var(--az);box-shadow:0 4px 16px #0004;padding:8px;z-index:9}
+#visor canvas{max-width:100%;max-height:32vh;display:block;margin:6px auto 0;cursor:zoom-in}
+.mini{display:block;max-width:100%;max-height:180px;margin:6px 0;border:1px solid var(--ln);cursor:zoom-in}
+dialog{max-width:96vw;max-height:94vh;padding:10px}dialog canvas{max-width:100%}
+@media(max-width:600px){aside{display:none}main{padding:8px}header{font-size:16px}}
+</style></head><body>
+<header><span class="logo"></span>SCF | CONTROL DE FARMACIA<span id="who">Uso interno<br>no oficial</span></header>
+<div class="wrap"><aside><a href="#control" title="Inicio">⌂</a></aside><main>
+<div class="mod">Módulo de facturación</div>
+<nav id="nav"></nav>
+<div class="banner" id="ban"></div>
+<div id="msg" class="panel hide"><div class="body" role="status"></div></div>
+
+<section id="v-control">
+<div class="panel"><h2>Farmacia / Carátula</h2><div class="body">
+<div class="g"><div><label>Buscar farmacia (nombre, CUIT o código)</label><input id="fq" autocomplete="off"></div>
+<div><label>Resultado</label><select id="fs"><option value="">—</option></select></div>
+<div><label>Carátula / cierre</label><input id="car"></div><div><label>Nº de lote</label><input id="lote"></div>
+<div><label>Bonificación %</label><input id="bon" type="number" step="0.01"></div></div>
+<div class="note" id="finfo">Cargando padrón…</div></div></div>
+
+<div class="panel"><h2>1 · Escanear receta, ticket y troqueles</h2><div class="body">
+<div class="row"><label class="b" for="cam">📷 Sacar foto</label><input id="cam" type="file" accept="image/*" capture="environment" class="hide">
+<label class="b" for="gal">🖼 Elegir de la galería</label><input id="gal" type="file" accept="image/*" multiple class="hide">
+<button class="b y" id="leer" disabled>Leer con IA</button><button class="b" id="limpiar">Limpiar</button></div>
+<div id="fotos" class="note">Sin fotos. Sumá receta (frente y dorso), ticket/remito y troqueles; hasta 5 por receta.</div></div></div>
+
+<div class="panel hide" id="palert"><h2>⚠ Alertas visuales (revisá cada una)</h2><div class="body"><ul class="res" id="alertas"></ul></div></div>
+
+<div class="panel"><h2>2 · Verificar datos (la IA puede equivocarse)</h2><div class="body">
+<div class="g">
+<div><label>Tipo de receta</label><select id="tipo"><option value="">—</option><option value="eh">Electrónica homologada</option><option value="eo">Electrónica otra plataforma</option><option value="m">Manual</option></select></div>
+<div><label>Nº receta / CUIR</label><input id="nro"></div>
+<div><label>Fecha emisión / inicio de vigencia</label><input id="fem" type="date"></div>
+<div><label>Fecha de dispensa</label><input id="fdi" type="date"></div>
+<div><label>Fecha del ticket</label><input id="fti" type="date"></div>
+<div><label>Apellido y nombre</label><input id="nom"></div>
+<div><label>DNI afiliado</label><input id="dni" inputmode="numeric"></div>
+<div><label>Plan</label><select id="plan"></select></div>
+<div><label>A cargo obra social según ticket $</label><input id="tos" type="number" step="0.01"></div>
+</div>
+<h3>Renglones</h3><div id="rens"></div><button class="b" id="addr">+ Renglón</button>
+<h3>Requisitos</h3><div class="g" id="chk"></div></div></div>
+
+<div class="panel"><h2>3 · Resultado del control</h2><div class="body">
+<ul class="res" id="res" aria-live="polite"></ul><div class="row tot" id="tot"></div>
+<label>Observaciones</label><input id="obs">
+<p class="row"><button class="b" id="ok">✔ Aprobar</button><button class="b r" id="deb">✖ Debitar</button></p></div></div>
+</section>
+
+<section id="v-recetas" class="hide">
+<div class="panel"><h2>Búsqueda</h2><div class="body row"><div><label>DNI, nombre, farmacia o carátula</label><input id="rq"></div></div></div>
+<div class="panel"><h2>Recetas controladas</h2><div class="scroll"><table><thead><tr><th>Dispensa</th><th>Farmacia</th><th>Carátula</th><th>DNI</th><th>Afiliado</th><th>Importe 100%</th><th>A cargo</th><th>Estado</th><th>Motivo</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="body row"><button class="b" id="edit" disabled>👁 Ver / corregir</button><button class="b r" id="del" disabled>Eliminar</button><span class="note" id="cnt"></span></div></div>
+</section>
+
+<section id="v-cierre" class="hide">
+<div class="panel"><h2>Cierre por farmacia y carátula</h2><div class="body"><label>Carátula</label><select id="cs"></select><div class="scroll" id="cres"></div>
+<p class="row"><button class="b y" id="xdeb">Descargar planilla de débitos</button><button class="b" id="xcie">Descargar carátula de cierre</button></p></div></div>
+</section>
+
+<section id="v-vademecum" class="hide">
+<div class="panel"><h2>Búsqueda</h2><div class="body g"><div><label>Troquel, droga, marca o presentación</label><input id="vq"></div><div><label>Vademécum</label><select id="vp"></select></div><div><button class="b" id="vl">Limpiar</button></div></div></div>
+<div class="panel"><h2>Vademécum (farmacias convenidas)</h2><div class="scroll"><table><thead><tr><th>Troquel</th><th>Marca</th><th>Droga</th><th>Presentación</th><th>Laboratorio</th><th>Vademécum</th><th>Cobertura</th></tr></thead><tbody id="vtb"></tbody></table></div><div class="body note" id="vcnt">Cargando…</div></div>
+</section>
+
+<section id="v-normas" class="hide">
+<div class="panel"><h2>Reglas que aplica el control</h2><div class="body"><ul>
+<li>Vigencia: 30 días corridos desde emisión o inicio de vigencia. Hasta 3 posdatadas por trimestre.</li>
+<li>Hasta 2 renglones y 2 envases por renglón. Más de 1 envase, o grande/mediano: «Tratamiento prolongado».</li>
+<li>Antibiótico inyectable: hasta 6 monodosis.</li><li>Máximo 10 recetas por mes por afiliado (con excepciones: diabetes, discapacidad, trasplante, oncológicos, subsidio).</li>
+<li>Recetas manuales: admitidas hasta el 31/12/2026. Desde el 01/01/2027 solo electrónicas (la manual queda para contingencias).</li>
+<li>DNI erróneo: lo salva el farmacéutico solo en receta manual.</li>
+<li>Farmacia: ticket fiscal, remito oficial u OPF; firma y sello. Troquel salvo medicamento trazado.</li>
+<li>Vademécum: tabla oficial del portal de prestadores, actualizada al 26/08/2026.</li><li>Cobertura en convenidas: Ambulatorio y Vacunas 40 %, Crónicos 70 %, resto de los planes 100 %. CAE: hasta 5 medicamentos con voucher.</li>
+<li>Planilla de débitos: A debitar = A cargo − (Importe 100 % × bonificación). Cierre: Neto = Facturado − (Ventas PVP × bonificación).</li></ul>
+<p class="note">Fuentes: Instructivo de dispensa IOSFA (IF-2025-86332228, 07/08/2025), Circular 05/2025, Normas de expendio v5 (2020) en lo no modificado, y aviso del portal de prestadores del 29/05/2026 sobre receta manual. El DNU 88/2026 disolvió IOSFA y creó OSFA; no se encontró una norma de dispensa propia de OSFA. Verificado el 26/12/2026.</p>
+<p class="note">No controla: precio Alfabeta del día, topes por dosis diaria ni validez de la afiliación. Se verifican en el validador y se marcan a mano.</p></div></div>
+</section>
+<div id="visor" class="hide"><div class="row"><b id="vtit"></b><span class="note">Tocá la imagen para ver la foto completa</span><button class="b" id="vx">Cerrar</button></div><div id="vimg"></div></div>
+<dialog id="full"><p><button class="b" id="fx">Cerrar</button></p><div></div></dialog>
+<footer>Herramienta de apoyo al control, no es un sistema oficial. Las fotos no se guardan: conservá la documentación original. Contiene datos de salud: no compartas esta página.</footer>
+</main></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="app.js"></script>
+</body></html>

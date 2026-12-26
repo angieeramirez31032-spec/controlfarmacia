@@ -1,0 +1,8 @@
+*.xls*
+*.pdf
+*.docx
+*.jpg
+*.jpeg
+*.png
+padron/
+db/

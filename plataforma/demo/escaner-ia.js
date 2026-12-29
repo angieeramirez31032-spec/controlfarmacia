@@ -10,6 +10,9 @@ import { soloDigitos, sinAcentos } from '../shared/norm.js';
 globalThis.pdfjsWorker = pdfWorker;
 const ACEPTA = 'image/*,application/pdf';
 const hoy = () => new Date().toLocaleDateString('sv');
+const hoyTexto = () => hoy().split('-').reverse().join('/');
+// La fecha de control sigue al día actual aunque la página quede abierta.
+setInterval(() => { const c = document.querySelector('.planilla tr.fecha td:nth-child(2)'); if (c) c.textContent = hoyTexto(); }, 60000);
 export const vista = (i, extra = {}) => h('img', { src: '/api/imagenes/' + i.id, alt: i.tipo, ...extra });
 
 // Se conserva al cambiar de pestaña; se pierde al recargar.
@@ -247,7 +250,7 @@ export default async function (raiz) {
           F(['', '', 'TOTAL:', plata(t.total100), plata(t.cargo)], 'n'),
           F(['', '', '', 'BONIFICACION', plata(t.bonificacion)]), F(['', '', '', 'A DEBITAR', plata(t.aDebitar)], 'n'),
           F(['OBSERVACIONES', c.obs, '', 'CANT.RECETAS DEBITADAS', D.length]),
-          F(['CONTROLADO POR:', c.controlo]), F(['FECHA', hoy().split('-').reverse().join('/')])))));
+          F(['CONTROLADO POR:', c.controlo]), F(['FECHA', hoyTexto()], 'fecha')))));
       bajar.disabled = !descargas || !hoja.recetas.length;
       nueva.hidden = !hoja.recetas.length;
       if (hoja.recetas.length || habia) { habia = hoja.recetas.length > 0; guardarHoja(); }
@@ -351,7 +354,7 @@ export default async function (raiz) {
       pon(`E${tot}`, { formula: `SUM(E13:E${23 + extra})`, result: t.cargo });
       pon(`E${26 + extra}`, { formula: `D${tot}*B9`, result: t.bonificacion });
       pon(`E${27 + extra}`, { formula: `E${tot}-E${26 + extra}`, result: t.aDebitar });
-      pon(`A${30 + extra}`, c.obs); pon(`E${29 + extra}`, D.length); pon(`B${32 + extra}`, c.controlo); pon(`B${33 + extra}`, hoy().split('-').reverse().join('/'));
+      pon(`A${30 + extra}`, c.obs); pon(`E${29 + extra}`, D.length); pon(`B${32 + extra}`, c.controlo); pon(`B${33 + extra}`, hoyTexto());
       await descargas.save({ filename: nombreArchivo(),
         data: new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) });
     } catch { decir('No se descargó la planilla.', 'err'); }

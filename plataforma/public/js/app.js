@@ -11,6 +11,8 @@ const VISTAS = { cajas: ['Cajas y lotes', cajas], escaner: ['Escáner', escaner]
 async function mostrar() {
   const id = location.hash.slice(1) in VISTAS ? location.hash.slice(1) : 'cajas';
   $('#nav').replaceChildren(...Object.entries(VISTAS).map(([k, [t]]) => h('a', { href: '#' + k, className: k === id ? 'on' : '' }, t)));
+  $('#titulo').textContent = VISTAS[id][0];
+  $('#miga').replaceChildren(h('a', { href: '#cajas' }, 'Inicio'), ' > ' + VISTAS[id][0]);
   estado.alEvento = null; decir('');
   const raiz = h('div'); $('#vista').replaceChildren(raiz);
   try { await VISTAS[id][1](raiz, estado); } catch (e) { decir(e.message, 'err'); }

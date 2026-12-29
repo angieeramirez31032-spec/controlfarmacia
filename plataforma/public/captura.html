@@ -5,7 +5,8 @@
 <main>
 <div id="msg" role="status" hidden></div>
 <section><h2>1 · Qué vas a fotografiar</h2><div><select id="tipo"><option value="receta">Receta</option><option value="ticket">Ticket / remito</option><option value="orden">Orden / autorización</option></select></div></section>
-<section><h2>2 · Foto</h2><div><input id="foto" type="file" accept="image/*" capture="environment">
+<section><h2>2 · Foto</h2><div><label class="btn">📷 Sacar foto<input id="foto" type="file" accept="image/*" capture="environment" hidden></label>
+<label class="btn">📎 Adjuntar fotos o archivos<input id="archivos" type="file" accept="image/*,application/pdf" multiple hidden></label>
 <p>Para recortar, arrastrá el dedo sobre la foto (opcional).</p>
 <canvas id="lienzo" style="max-width:100%;touch-action:none"></canvas>
 <div class="fila"><button id="enviar" disabled>Enviar a la PC</button><button id="sin" class="y">Quitar recorte</button></div></div></section>

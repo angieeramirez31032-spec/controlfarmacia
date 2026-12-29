@@ -1,5 +1,6 @@
 import { h, campo, entrada, lista, panel, tabla, api, decir, plata, demorar } from './util.js';
 import { selectorCaja } from './comun.js';
+import { vista } from './escaner.js';
 import { evaluar, PLANES, REQUISITOS, liquidarDebitos } from '/shared/reglas.js';
 
 const SINO = [['', 'Sin verificar'], ['si', 'Sí'], ['no', 'No'], ['na', 'No aplica']];
@@ -18,7 +19,7 @@ export default async function (raiz, estado) {
     const imgs = (await api(`/api/cajas/${caja.id}/imagenes`)).filter((i) => !i.receta_id);
     fotos.replaceChildren(...(imgs.length ? imgs.map((i) => h('div', {},
       h('label', {}, h('input', { type: 'checkbox', checked: marcadas.has(i.id), onchange: (e) => e.target.checked ? marcadas.add(i.id) : marcadas.delete(i.id) }), ` Es de esta receta (${i.tipo})`),
-      h('img', { src: '/api/imagenes/' + i.id, onclick: (e) => e.target.classList.toggle('zoom') }))) : [h('p', {}, 'Sin fotos. Cargalas desde Escáner.')]));
+      vista(i, { onclick: (e) => e.target.classList.toggle('zoom') }))) : [h('p', {}, 'Sin adjuntos. Cargalos desde Escáner.')]));
   }
 
   /* campos */

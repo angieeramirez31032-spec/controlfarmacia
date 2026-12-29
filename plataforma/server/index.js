@@ -32,6 +32,17 @@ const coincide = (clave, guardado) => timingSafeEqual(Buffer.from(hash(clave, gu
 const clientes = new Set();
 const avisar = (tipo, datos = {}) => clientes.forEach((r) => r.write(`data: ${JSON.stringify({ tipo, ...datos })}\n\n`));
 
+/* ---------- adjuntos (celular y PC) ---------- */
+function guardarAdjunto(cajaId, { imagen = '', tipo }) {
+  const m = /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,(.+)$/.exec(imagen);
+  if (!m || !['receta', 'ticket', 'orden'].includes(tipo)) throw falla(400, 'Archivo o tipo inválido (solo fotos o PDF).');
+  const contenido = Buffer.from(m[2], 'base64');
+  if (m[1] === 'application/pdf' && contenido.subarray(0, 5).toString() !== '%PDF-') throw falla(400, 'El archivo no es un PDF.');
+  q('INSERT INTO imagenes(id,caja_id,tipo,mime,contenido,subida,vence) VALUES(?,?,?,?,?,?,?)')
+    .run(token(), cajaId, tipo, m[1], contenido, Date.now(), Date.now() + HORAS_IMAGEN * 36e5);
+  avisar('imagen', { caja: cajaId });
+}
+
 /* ---------- celular (solo token del QR) ---------- */
 const captura = (t) => {
   const c = q('SELECT c.*, k.numero, k.estado FROM capturas c JOIN cajas k ON k.id=c.caja_id WHERE token=?').get(t);
@@ -40,12 +51,7 @@ const captura = (t) => {
 };
 app.get('/api/captura/:t', (req, res) => res.json({ caja: captura(req.params.t).numero }));
 app.post('/api/captura/:t', (req, res) => {
-  const c = captura(req.params.t);
-  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(req.body.imagen || '');
-  if (!m || !['receta', 'ticket', 'orden'].includes(req.body.tipo)) throw falla(400, 'Imagen o tipo inválido.');
-  q('INSERT INTO imagenes(id,caja_id,tipo,mime,contenido,subida,vence) VALUES(?,?,?,?,?,?,?)')
-    .run(token(), c.caja_id, req.body.tipo, m[1], Buffer.from(m[2], 'base64'), Date.now(), Date.now() + HORAS_IMAGEN * 36e5);
-  avisar('imagen', { caja: c.caja_id });
+  guardarAdjunto(captura(req.params.t).caja_id, req.body);
   res.json({ ok: true });
 });
 
@@ -164,7 +170,12 @@ app.post('/api/cajas/:id/qr', async (req, res) => {
   const url = `${BASE}/captura.html#${t}`;   // el token va en el fragmento: no queda en logs
   res.json({ url, minutos: MIN_QR, qr: await QRCode.toDataURL(url, { width: 260 }) });
 });
-app.get('/api/cajas/:id/imagenes', (req, res) => res.json(q('SELECT id,tipo,receta_id,vence FROM imagenes WHERE caja_id=? AND vence>? ORDER BY subida').all(req.params.id, Date.now())));
+app.post('/api/cajas/:id/imagenes', (req, res) => {
+  const c = cajaPorId(req.params.id);
+  if (c.estado === 'Cerrada / Enviada') throw falla(409, 'La caja está cerrada.');
+  guardarAdjunto(c.id, req.body); res.json({ ok: true });
+});
+app.get('/api/cajas/:id/imagenes', (req, res) => res.json(q('SELECT id,tipo,mime,receta_id,vence FROM imagenes WHERE caja_id=? AND vence>? ORDER BY subida').all(req.params.id, Date.now())));
 app.get('/api/imagenes/:id', (req, res) => {
   const i = q('SELECT mime,contenido FROM imagenes WHERE id=? AND vence>?').get(req.params.id, Date.now());
   if (!i) throw falla(404, 'La imagen venció.');

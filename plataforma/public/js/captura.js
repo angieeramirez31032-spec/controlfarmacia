@@ -1,4 +1,5 @@
 import { $, api, decir } from './util.js';
+import { prepararArchivo } from './subir.js';
 const t = location.hash.slice(1), lienzo = $('#lienzo'), g = lienzo.getContext('2d');
 let img = null, corte = null, desde = null;
 
@@ -29,4 +30,16 @@ $('#enviar').onclick = async () => {
     await api('/api/captura/' + t, { tipo: $('#tipo').value, imagen: out.toDataURL('image/jpeg', 0.85) });
     decir('Enviada a la PC.', 'ok'); img = null; lienzo.width = 0; $('#foto').value = '';
   } catch (e) { corte = marco; dibujar(); $('#enviar').disabled = false; decir(e.message, 'err'); }
+};
+
+// Adjuntar desde la galería o los archivos del celular (sin recorte).
+$('#archivos').onchange = async (e) => {
+  const lista = [...e.target.files], fallidos = [];
+  for (const [n, f] of lista.entries()) {
+    decir(`Enviando ${n + 1} de ${lista.length}…`, 'av');
+    try { await api('/api/captura/' + t, { tipo: $('#tipo').value, imagen: await prepararArchivo(f) }); }
+    catch (x) { fallidos.push(x.message); }
+  }
+  e.target.value = '';
+  decir(fallidos.length ? fallidos.join(' ') : `Enviados a la PC: ${lista.length}.`, fallidos.length ? 'err' : 'ok');
 };

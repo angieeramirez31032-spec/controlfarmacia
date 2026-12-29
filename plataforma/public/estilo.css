@@ -1,12 +1,19 @@
 :root{color-scheme:light;--az:#1976d2;--az2:#64b5f6;--am:#ffc107;--ln:#ddd;--ro:#c62828}
 *{box-sizing:border-box}body{margin:0;background:#fafaf8;color:#333;font:14px/1.45 system-ui,Arial,sans-serif}
 [hidden]{display:none!important}
-header{background:var(--az);color:#fff;padding:10px 16px;font-size:19px;font-weight:700;display:flex;gap:12px;align-items:center}
-.logo{width:22px;height:22px;background:var(--am);box-shadow:inset 0 0 0 5px var(--am)}
-#quien{margin-left:auto;font-size:12px;font-weight:400}
-main{max-width:1500px;margin:auto;padding:12px}
-nav{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}nav a{padding:8px 10px;color:#555;text-decoration:none;border-bottom:3px solid transparent}
+header{background:var(--az);color:#fff;padding:14px 20px;font-size:22px;font-weight:700;display:flex;gap:14px;align-items:center}
+.logo{width:30px;height:30px;flex:none;background:linear-gradient(var(--am),var(--am)) 0 10px/11px 11px,linear-gradient(var(--am),var(--am)) 13px 0/14px 14px,linear-gradient(var(--am),var(--am)) 13px 16px/14px 14px;background-repeat:no-repeat}
+.avatar{margin-left:auto;width:30px;height:30px;border-radius:50%;flex:none;border:2px solid #fff;background:radial-gradient(circle at 50% 36%,#fff 0 6px,transparent 7px),radial-gradient(circle at 50% 100%,#fff 0 11px,transparent 12px),#66bb6a}
+#quien{font-size:12px;font-weight:400;text-transform:uppercase;max-width:180px}
+.marco{display:flex;min-height:calc(100vh - 62px)}
+aside{width:52px;flex:none;background:#f1f1ef;text-align:center;padding-top:16px}aside a{font-size:26px;color:#444;text-decoration:none}
+main{flex:1;min-width:0;padding:14px}
+.modulo{color:#8a8a8a;font-size:17px;font-weight:700;text-transform:uppercase}
+.barra{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:8px 0 12px}
+nav{display:flex;flex-wrap:wrap;gap:4px}nav a{padding:8px 10px;color:#555;text-decoration:none;border-bottom:3px solid transparent}
 nav a.on{border-color:var(--az);color:var(--az);font-weight:600}
+#miga{font-size:13px}#miga a{color:var(--az);text-decoration:none}
+h1{background:var(--az);color:#fff;font-size:21px;margin:0 0 16px;padding:14px 12px;border-radius:2px}
 section{background:#fff;border:1px solid var(--ln);margin-bottom:12px}section>h2{margin:0;background:var(--az2);color:#fff;font-size:13px;padding:8px 12px}
 section>div{padding:12px}
 .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;align-items:end}
@@ -16,7 +23,9 @@ input[type=checkbox]{width:auto}
 button,.btn{font:inherit;border:0;border-radius:3px;background:var(--az);color:#fff;padding:9px 14px;cursor:pointer;text-decoration:none;display:inline-block}
 button.r{background:var(--ro)}button.y{background:var(--am);color:#222}button:disabled{opacity:.5}
 .fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
-.scroll{overflow:auto}table{width:100%;border-collapse:collapse}th,td{border:1px solid var(--ln);padding:6px;text-align:left;font-size:13px}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse}th,td{border:1px solid var(--ln);padding:7px 8px;text-align:left;font-size:13px}th{text-align:center;background:#fff}
+tbody tr:hover,tbody tr:focus-within{background:var(--am)}
+input,select{border-width:0 0 1px!important;border-radius:0!important}input[type=search]{-webkit-appearance:none;appearance:none}
 .err{background:#fdecea;border-left:4px solid var(--ro);padding:8px;margin:4px 0}
 .av{background:#fff8e1;border-left:4px solid var(--am);padding:8px;margin:4px 0}
 .ok{background:#edf7ed;border-left:4px solid #2e7d32;padding:8px;margin:4px 0}
@@ -28,3 +37,5 @@ button.r{background:var(--ro)}button.y{background:var(--am);color:#222}button:di
 .tablero{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .tarj{border:1px solid var(--ln);border-radius:4px;padding:8px;margin-bottom:8px}
 @media(max-width:900px){.mesa{grid-template-columns:1fr}.fotos{position:static;max-height:50vh}}
+@media(max-width:600px){aside{display:none}main{padding:8px}header{font-size:16px;padding:10px}#quien,#miga{display:none}}
+label.btn{color:#fff;margin-right:8px;margin-bottom:8px;font-size:14px}.pdf{display:block;padding:24px;border:1px solid var(--ln);text-align:center;color:var(--az)}

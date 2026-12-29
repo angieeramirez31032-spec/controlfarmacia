@@ -1,4 +1,4 @@
-:root{color-scheme:light;--az:#d9644f;--az2:#fa8c7a;--am:#ffc107;--ln:#ddd;--ro:#c62828}
+:root{color-scheme:light;--az:#2b8f88;--az2:#55bbb4;--am:#ffc107;--ln:#ddd;--ro:#c62828}
 *{box-sizing:border-box}body{margin:0;background:#fafaf8;color:#333;font:14px/1.45 system-ui,Arial,sans-serif}
 [hidden]{display:none!important}
 header{background:var(--az);color:#fff;padding:14px 20px;font-size:22px;font-weight:700;display:flex;gap:14px;align-items:center}

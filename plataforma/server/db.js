@@ -7,6 +7,8 @@ const dir = process.env.DATA_DIR || new URL('data/', raiz).pathname;
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 export const db = new DatabaseSync(dir + '/auditoria.db');
 db.exec(readFileSync(new URL('server/schema.sql', raiz), 'utf8'));
+// Bases creadas antes de sumar las columnas extra de farmacias.
+try { db.exec("ALTER TABLE farmacias ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'"); } catch { /* ya existe */ }
 
 export const q = (sql) => db.prepare(sql);
 export function transaccion(fn) {

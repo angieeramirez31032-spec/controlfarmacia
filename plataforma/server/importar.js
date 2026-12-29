@@ -33,7 +33,7 @@ function registros(filas, columnas, obligatoria) {
       idx[campo] = j;
     }
     if (idx[obligatoria] >= 0)
-      return filas.slice(i + 1).map((f) => ({ fila: f, idx, ...Object.fromEntries(Object.entries(idx).map(([k, j]) => [k, j < 0 ? '' : f[j] ?? ''])) }));
+      return filas.slice(i + 1).map((f) => ({ fila: f, idx, cab: filas[i], ...Object.fromEntries(Object.entries(idx).map(([k, j]) => [k, j < 0 ? '' : f[j] ?? ''])) }));
   }
   return [];
 }
@@ -66,11 +66,19 @@ export async function importarFarmacias(nombre, buf, hoy = new Date()) {
       const cuit = soloDigitos(r.cuit), codigo = String(r.codigo).trim(), sucursal = String(r.sucursal).trim();
       const texto = sinAcentos(`${r.estado} ${nom} ${r.razon}`);
       const estado = /\bbaja\b/.test(texto) ? 'baja' : /\bcambio\b/.test(texto) ? 'cambio' : 'activa';
+      // Resto de las columnas de la planilla, con su encabezado original.
+      const usadas = new Set(['codigo', 'sucursal', 'cuit', 'nombre', 'provincia', 'localidad', 'estado', 'bonif'].map((k) => r.idx[k]));
+      const extra = {};
+      Array.from(r.cab, (c, j) => {
+        const titulo = String(c ?? '').replace(/\s+/g, ' ').trim(), v = r.fila[j];
+        const texto = v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').trim();
+        if (titulo && texto && !usadas.has(j)) extra[titulo] = texto;
+      });
       const clave = codigo ? `${codigo}-${sucursal}` : `${cuit}|${sinAcentos(nom)}|${sinAcentos(r.localidad)}`;
-      q(`INSERT INTO farmacias(codigo,sucursal,cuit,nombre,razon_social,provincia,localidad,grupo,estado,bonificacion,vigente_desde,fuente,clave)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(clave) DO UPDATE SET nombre=excluded.nombre, cuit=excluded.cuit, estado=excluded.estado,
-         bonificacion=COALESCE(excluded.bonificacion,bonificacion), vigente_desde=excluded.vigente_desde, fuente=excluded.fuente`)
-        .run(codigo, sucursal, cuit, nom, String(r.razon).trim(), String(r.provincia).trim(), String(r.localidad).trim(), String(r.grupo).trim(), estado, bon, desde, nombre, clave);
+      q(`INSERT INTO farmacias(codigo,sucursal,cuit,nombre,razon_social,provincia,localidad,grupo,estado,bonificacion,vigente_desde,fuente,clave,extra)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(clave) DO UPDATE SET nombre=excluded.nombre, cuit=excluded.cuit, estado=excluded.estado,
+         bonificacion=COALESCE(excluded.bonificacion,bonificacion), vigente_desde=excluded.vigente_desde, fuente=excluded.fuente, extra=json_patch(extra, excluded.extra)`)
+        .run(codigo, sucursal, cuit, nom, String(r.razon).trim(), String(r.provincia).trim(), String(r.localidad).trim(), String(r.grupo).trim(), estado, bon, desde, nombre, clave, JSON.stringify(extra));
       n++;
     }
   });
@@ -86,7 +94,7 @@ function unificar() {
     for (const { con, sin } of pares) {
       if (q('SELECT 1 FROM cajas WHERE farmacia_id=?').get(sin)) continue;
       q(`UPDATE farmacias SET provincia=COALESCE(NULLIF(farmacias.provincia,''),o.provincia), localidad=COALESCE(NULLIF(farmacias.localidad,''),o.localidad),
-         grupo=COALESCE(NULLIF(farmacias.grupo,''),o.grupo) FROM (SELECT * FROM farmacias WHERE id=?) o WHERE farmacias.id=?`).run(sin, con);
+         grupo=COALESCE(NULLIF(farmacias.grupo,''),o.grupo), extra=json_patch(o.extra, farmacias.extra) FROM (SELECT * FROM farmacias WHERE id=?) o WHERE farmacias.id=?`).run(sin, con);
       q('DELETE FROM farmacias WHERE id=?').run(sin);
     }
   });

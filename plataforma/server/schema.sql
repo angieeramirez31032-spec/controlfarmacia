@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS farmacias (
   id INTEGER PRIMARY KEY, codigo TEXT DEFAULT '', sucursal TEXT DEFAULT '', cuit TEXT DEFAULT '',
   nombre TEXT NOT NULL, razon_social TEXT DEFAULT '', provincia TEXT DEFAULT '', localidad TEXT DEFAULT '',
   grupo TEXT DEFAULT '', estado TEXT NOT NULL DEFAULT 'activa' CHECK (estado IN ('activa','baja','cambio')),
-  bonificacion REAL, vigente_desde TEXT, fuente TEXT, clave TEXT NOT NULL UNIQUE);
+  bonificacion REAL, vigente_desde TEXT, fuente TEXT, clave TEXT NOT NULL UNIQUE, extra TEXT NOT NULL DEFAULT '{}');
 
 CREATE TABLE IF NOT EXISTS vademecum (
   id INTEGER PRIMARY KEY, troquel TEXT DEFAULT '', ifa TEXT NOT NULL, marca TEXT DEFAULT '',

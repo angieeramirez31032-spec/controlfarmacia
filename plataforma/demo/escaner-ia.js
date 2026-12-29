@@ -88,7 +88,7 @@ const PEDIDO = `Las imágenes son documentación de farmacia argentina: recetas 
 Respondé solo JSON:
 {"farmacia":{"cuit":"solo dígitos o null","nombre":string|null,"direccion":"calle y número del ticket o null","localidad":string|null},"caratula":string|null,"lote":string|null,
 "recetas":[{"nro":string|null,"tipo":"manual|electronica|null","plan":"uno de: ${Object.keys(PLANES).join(', ')}; o null si no figura",
-"fechaEmision":"AAAA-MM-DD|null","fechaDispensa":"AAAA-MM-DD|null","nombre":string|null,"dni":"solo dígitos|null","provincia":string|null,"localidad":string|null,"leyendaTP":"si|no|null (leyenda Tratamiento prolongado)",
+"fechaEmision":"AAAA-MM-DD|null","fechaDispensa":"AAAA-MM-DD|null","nombre":string|null,"dni":"solo dígitos|null","provincia":string|null,"localidad":string|null,"leyendaTP":"si|no|null (leyenda Tratamiento prolongado, TTO prolongado o equivalente; \"no\" si la receta se ve entera y no la tiene; null solo si está tapada o cortada)",
 "renglones":[{"troquel":"número impreso|null","producto":"marca, droga, concentración y presentación","recetados":number|null,"envases":number|null,"pvp":"precio unitario al 100% como número|null","tamano":"grande|chico|null","atbInyectable":boolean,"monodosis":number|null}],
 "requisitos":{"obraSocial":"si|no|null","generico":"si|no|null","firmaMedico":"si|no|null","sinEnmiendas":"si|no|null","firmaAfiliado":"si|no|null","comprobante":"si|no|null","troqueles":"si|no|null","firmaFarmacia":"si|no|null"},
 "observaciones":["cambios de tinta, enmiendas, tachaduras, datos que no coinciden u otra cosa rara que se vea"]}]}
@@ -110,16 +110,33 @@ function sucursal(filas, leida) {
   return van.length === 1 ? van[0] : null;
 }
 
+/* Instructivo IF-2025-86332228, 6.1 f: más de 1 envase, o 1 envase grande o mediano, exige «Tratamiento prolongado».
+   Grande o mediano = cualquiera que no sea el más chico entre las presentaciones de esa marca y concentración. */
+const forma = (p) => sinAcentos(p).replace(/x ?\d+/g, '').replace(/\s+/g, '');
+const unidades = (p) => Number(/x ?(\d+)/i.exec(p)?.[1]) || 0;
+function tamanos(troquel, vad) {
+  const p = vad.find((v) => v.troquel.replace(/^0+/, '') === troquel.replace(/^0+/, ''));
+  if (!p || !unidades(p.presentacion)) return null;
+  const todas = [...new Set(vad.filter((v) => v.marca === p.marca && forma(v.presentacion) === forma(p.presentacion)).map((v) => unidades(v.presentacion)))].sort((a, b) => a - b);
+  return { p, todas, esGrande: unidades(p.presentacion) > todas[0] };
+}
+const PSICOFARMACOS = /clonazepam|alprazolam|lorazepam|diazepam|bromazepam|zolpidem|zopiclona|midazolam|metilfenidato/i;
+
 /** Aplica el motor de reglas y arma la fila de la planilla. */
 function calcular(r, vad) {
+  const grandes = [], psico = [];
   const d = r.datos, renglones = d.renglones.map((x) => {
-    const t = soloDigitos(x.troquel);
-    return { ...x, programas: t ? [...new Set(vad.filter((v) => v.troquel.replace(/^0+/, '') === t.replace(/^0+/, '')).map((v) => v.programa))] : [] };
+    const t = soloDigitos(x.troquel), tam = t ? tamanos(t, vad) : null;
+    if (tam?.esGrande) grandes.push(`${tam.p.marca} ${tam.p.presentacion} (hay envases x ${tam.todas.join(', x ')})`);
+    if (PSICOFARMACOS.test(tam?.p.ifa || x.producto)) psico.push(tam?.p.marca || x.producto);
+    return { ...x, tamano: tam?.esGrande ? 'grande' : x.tamano, programas: t ? [...new Set(vad.filter((v) => v.troquel.replace(/^0+/, '') === t.replace(/^0+/, '')).map((v) => v.programa))] : [] };
   });
   const ev = evaluar({ ...d, renglones });
   r.avisos = [...ev.avisos.map((a) => a.texto), ...r.observaciones.map((o) => 'Visto en la imagen: ' + o)];
   if (r.planSupuesto) r.avisos.unshift('El plan no figura: se calculó como Ambulatorio.');
-  r.errores = ev.errores.map((e) => e.texto);
+  if (psico.length) r.avisos.unshift(`Venta bajo receta archivada (${psico.join(', ')}): verificá que esté el duplicado de la receta.`);
+  r.errores = ev.errores.map((e) => (e.codigo === 'TP' && grandes.length ? `${e.texto} Envase grande o mediano: ${grandes.join('; ')}.` : e.texto));
+  if (grandes.length && d.leyendaTP !== 'si' && d.leyendaTP !== 'no') r.avisos.unshift(`Envase grande o mediano: ${grandes.join('; ')}. Debe decir «Tratamiento prolongado».`);
   r.descripcion = r.errores.join(' ');
   r.importe100 = ev.total; r.aCargo = ev.cargo;
   r.debitar = r.errores.length > 0;

@@ -13,6 +13,7 @@ export default async function (raiz, estado) {
       d.filas.map((f) => [f.ifa, f.marca, f.presentacion, f.programa, f.cobertura != null ? f.cobertura + ' %' : '', requiere(f.programa), f.vigente_desde || ''])), h('p', {}, `${d.filas.length} resultados (máximo 100).`));
   }
   q.oninput = demorar(buscar, 150); prog.onchange = buscar;
-  raiz.append(panel('Búsqueda', h('div', { className: 'g' }, campo('Texto', q), campo('Programa', prog))), panel('Vademécum', res), panel('Actualizar (reemplaza el vademécum completo)', importador('vademecum', estado, buscar)));
+  raiz.append(panel('Búsqueda', h('div', { className: 'g' }, campo('Texto', q), campo('Programa', prog))), panel('Vademécum', res));
+  if (estado.usuario.admin) raiz.append(panel('Actualizar (reemplaza el vademécum completo)', importador('vademecum', estado, buscar)));
   await buscar();
 }

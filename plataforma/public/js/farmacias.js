@@ -17,6 +17,7 @@ export default async function (raiz, estado) {
   }
   for (const el of Object.values(f)) el.oninput = demorar(buscar);
   raiz.append(panel('Filtros', h('div', { className: 'g' }, campo('Buscar', f.texto), campo('Provincia / localidad', f.provincia), campo('Estado', f.estado), campo('Bonificación %', f.bonif))),
-    panel('Farmacias y bonificaciones', res), panel('Importar listado', importador('farmacias', estado, buscar)));
+    panel('Farmacias y bonificaciones', res));
+  if (estado.usuario.admin) raiz.append(panel('Importar listado', importador('farmacias', estado, buscar)));
   await buscar();
 }

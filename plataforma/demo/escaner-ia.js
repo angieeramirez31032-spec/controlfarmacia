@@ -24,6 +24,11 @@ const conectar = () => (conectar.p ||= (async () => {
   const [db, assets] = await Promise.all([usar('db'), usar('assets')]);
   if (!db || !assets) return;
   nube = { db, assets };
+  const previa = await db.doc('planilla/actual').get().catch(() => null);
+  if (previa?.exists && !hoja.recetas.length) {
+    const d = JSON.parse(previa.data().json);
+    Object.assign(hoja.cab, d.cab); hoja.recetas = d.recetas;
+  }
   await new Promise((listo) => {
     db.collection('fotos').onSnapshot((snap) => {
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.t - b.t);
@@ -34,6 +39,11 @@ const conectar = () => (conectar.p ||= (async () => {
   });
 })().catch(() => { nube = null; }));
 
+let escritura;
+function guardarHoja() {
+  clearTimeout(escritura);
+  escritura = setTimeout(() => nube?.db.doc('planilla/actual').set({ json: JSON.stringify({ cab: hoja.cab, recetas: hoja.recetas }) }).catch(() => decir('No se pudo guardar la planilla.', 'err')), 600);
+}
 async function guardar(p) {
   if (!nube) return void hoja.fotos.push({ ...p, url: URL.createObjectURL(p.blob) });
   const { id } = await nube.assets.upload(p.blob);
@@ -149,6 +159,13 @@ export default async function (raiz) {
   } });
 
   /* ---------- planilla ---------- */
+  let habia = false;
+  const nueva = h('button', { className: 'r', onclick: () => {
+    // Dos toques para no vaciarla sin querer.
+    if (nueva.textContent === 'Nueva planilla') { nueva.textContent = 'Tocá de nuevo para vaciarla'; return setTimeout(() => (nueva.textContent = 'Nueva planilla'), 4000); }
+    nueva.textContent = 'Nueva planilla';
+    hoja.recetas = []; for (const k of Object.keys(hoja.cab)) hoja.cab[k] = ''; pintarPlanilla();
+  } }, 'Nueva planilla');
   const filas = () => hoja.recetas.filter((r) => r.debitar);
   const nombreArchivo = () => `debitos_${(hoja.cab.farmacia || 'farmacia').replace(/[^\p{L}\p{N}-]+/gu, '_').replace(/^_+|_+$/g, '')}.xlsx`;
   const totales = () => liquidarDebitos(filas(), Number(hoja.cab.bonif) || 0);
@@ -161,12 +178,12 @@ export default async function (raiz) {
       const renglones = D.map((r) => F([r.datos.dni, r.datos.fechaDispensa.split('-').reverse().join('/'), r.descripcion, plata(Number(r.importe100)), plata(Number(r.aCargo))]));
       while (renglones.length < 11) renglones.push(F(['', '', '', '', '']));
       pie.replaceChildren(
-        h('p', {}, h('b', {}, hoja.recetas.length ? 'Archivo listo: ' : 'Planilla en blanco: '), nombreArchivo()), bajar,
+        h('p', {}, h('b', {}, hoja.recetas.length ? 'Archivo listo: ' : 'Planilla en blanco: '), nombreArchivo()), bajar, ' ', nueva,
         h('div', { className: 'scroll entera' }, h('table', { className: 'planilla' }, h('tbody', {},
           F(['', '', 'PLANILLA DE DÉBITOS'], 'n'), F(['', '', 'OSFA'], 'n'),
           F(['PROVINCIA/LOCALIDAD', c.provincia]), F(['COLEGIO/GRUPO', c.grupo]), F(['CUIT', c.cuit]), F(['FARMACIA', c.farmacia]),
           F(['CARATULA CIERRE', c.caratula]), F(['Nº DE LOTE', c.lote]), F(['BONIFICACION', c.bonif === '' ? '' : c.bonif + ' %']),
-          F(['PLAN', [...new Set(D.map((r) => r.datos.plan))].join(', '), 'CANTIDAD RECETAS', c.cantidad]),
+          F(['PLAN', [...new Set((D.length ? D : hoja.recetas).map((r) => r.datos.plan))].join(', '), 'CANTIDAD RECETAS', c.cantidad]),
           F(['Nº DNI', 'FECHA DISPEN.', 'DESCRIPCION DE ERROR', 'IMPORTE 100%', 'A CARGO OSFA'], 'n'),
           renglones,
           F(['', '', 'TOTAL:', plata(t.total100), plata(t.cargo)], 'n'),
@@ -174,6 +191,8 @@ export default async function (raiz) {
           F(['OBSERVACIONES', c.obs, '', 'CANT.RECETAS DEBITADAS', D.length]),
           F(['CONTROLADO POR:', c.controlo]), F(['FECHA', hoy().split('-').reverse().join('/')])))));
       bajar.disabled = !descargas || !hoja.recetas.length;
+      nueva.hidden = !hoja.recetas.length;
+      if (hoja.recetas.length || habia) { habia = hoja.recetas.length > 0; guardarHoja(); }
     };
     const dato = (etiqueta, k, tipo = 'text') => campo(etiqueta, entrada(k, tipo, { value: c[k], oninput: (e) => { c[k] = e.target.value; totalizar(); } }));
     const tarjeta = (r, i) => {
@@ -259,7 +278,7 @@ export default async function (raiz) {
       const pon = (celda, v) => { ws.getCell(celda).value = v; };
       pon('B3', c.provincia); pon('B4', c.grupo); pon('B5', c.cuit); pon('B6', c.farmacia); pon('B7', c.caratula); pon('B8', c.lote);
       pon('B9', (Number(c.bonif) || 0) / 100); ws.getCell('B9').numFmt = '0.00%';
-      pon('B10', [...new Set(D.map((r) => r.datos.plan))].join(', ')); pon('D10', Number(c.cantidad) || hoja.recetas.length);
+      pon('B10', [...new Set((D.length ? D : hoja.recetas).map((r) => r.datos.plan))].join(', ')); pon('D10', Number(c.cantidad) || hoja.recetas.length);
       D.forEach((r, i) => {
         const f = ws.getRow(13 + i);
         f.getCell(1).value = String(r.datos.dni);

@@ -5,6 +5,7 @@ import { networkInterfaces } from 'node:os';
 import { q, transaccion } from './db.js';
 import { importarFarmacias, importarVademecum } from './importar.js';
 import { planillaDebitos } from './excel.js';
+import { enviar, hayCorreo } from './correo.js';
 import { evaluar } from '../shared/reglas.js';
 import { normalizarNumero, soloDigitos, sinAcentos } from '../shared/norm.js';
 
@@ -13,6 +14,12 @@ const HORAS_IMAGEN = Number(process.env.HORAS_IMAGEN || 24);
 const MIN_QR = 30;
 const ip = Object.values(networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address || 'localhost';
 const BASE = process.env.PUBLIC_URL || `http://${ip}:${PORT}`;
+
+// Solo se admiten correos del organismo; el administrador es quien aprueba las solicitudes.
+const DOMINIO = (process.env.DOMINIO_CORREO || 'iosfa.gob.ar').toLowerCase();
+const ADMIN = (process.env.ADMIN_CORREO || '').trim().toLowerCase();
+const correoValido = (c) => /^[a-z0-9._%+-]+$/.test(c.split('@')[0]) && c.split('@').length === 2 && c.split('@')[1] === DOMINIO;
+const normal = (c) => String(c || '').trim().toLowerCase();
 
 const app = express();
 app.use((req, res, next) => {
@@ -60,14 +67,15 @@ const sesion = (req) => {
   const t = /(?:^|; )s=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
   return t && q('SELECT u.id,u.nombre,u.admin FROM sesiones s JOIN usuarios u ON u.id=s.usuario_id WHERE s.token=? AND s.vence>?').get(t, Date.now());
 };
-app.get('/api/yo', (req, res) => res.json({ usuario: sesion(req) || null, primerUso: !q('SELECT 1 FROM usuarios LIMIT 1').get(), planillaDestino: process.env.MAIL_ENCARGADA || '' }));
+app.get('/api/yo', (req, res) => res.json({ usuario: sesion(req) || null, primerUso: !q('SELECT 1 FROM usuarios LIMIT 1').get(), planillaDestino: process.env.MAIL_ENCARGADA || '', envios: true, dominio: DOMINIO, registro: hayCorreo && Boolean(ADMIN) }));
 const intentos = new Map();
 app.post('/api/entrar', (req, res) => {
-  const { usuario = '', clave = '', nombre = '' } = req.body;
+  const { clave = '', nombre = '' } = req.body, usuario = normal(req.body.usuario);
   const k = req.ip + usuario, i = intentos.get(k) || { n: 0, hasta: 0 };
   if (i.hasta > Date.now()) throw falla(429, 'Demasiados intentos. Esperá un minuto.');
   if (!q('SELECT 1 FROM usuarios LIMIT 1').get()) {
-    if (usuario.length < 3 || clave.length < 8) throw falla(400, 'Usuario de 3+ y clave de 8+ caracteres.');
+    if (!correoValido(usuario) || clave.length < 8) throw falla(400, `Usá tu correo @${DOMINIO} y una clave de 8+ caracteres.`);
+    if (ADMIN && usuario !== ADMIN) throw falla(403, 'El primer ingreso es del administrador configurado.');
     q('INSERT INTO usuarios(usuario,nombre,clave,admin) VALUES(?,?,?,1)').run(usuario, nombre || usuario, hash(clave));
   }
   const u = q('SELECT * FROM usuarios WHERE usuario=?').get(usuario);
@@ -79,6 +87,41 @@ app.post('/api/entrar', (req, res) => {
   q('INSERT INTO sesiones VALUES(?,?,?)').run(t, u.id, Date.now() + 10 * 36e5);
   res.cookie('s', t, { httpOnly: true, sameSite: 'strict', secure: BASE.startsWith('https'), maxAge: 10 * 36e5 }).json({ ok: true });
 });
+/* ---------- registro (sin sesión) ---------- */
+const pedidos = new Map();
+const freno = (req) => {
+  const p = pedidos.get(req.ip), v = p && p.hasta > Date.now() ? p : { n: 0, hasta: Date.now() + 36e5 };
+  if (++v.n > 8) throw falla(429, 'Demasiados pedidos. Probá más tarde.');
+  pedidos.set(req.ip, v);
+};
+app.post('/api/registro', async (req, res) => {
+  if (!hayCorreo || !ADMIN) throw falla(503, 'El registro no está configurado.');
+  freno(req);
+  const correo = normal(req.body.correo), nombre = String(req.body.nombre || '').trim().slice(0, 80), clave = String(req.body.clave || '');
+  if (!correoValido(correo)) throw falla(400, `Solo se aceptan correos @${DOMINIO}.`);
+  if (!nombre || clave.length < 8) throw falla(400, 'Completá tu nombre y una clave de 8+ caracteres.');
+  // La respuesta es la misma exista o no la cuenta, para no revelar quién está registrado.
+  if (!q('SELECT 1 FROM usuarios WHERE usuario=?').get(correo)) {
+    const t = token();
+    q(`INSERT INTO solicitudes(correo,nombre,clave,token,vence) VALUES(?,?,?,?,?)
+       ON CONFLICT(correo) DO UPDATE SET nombre=excluded.nombre, clave=excluded.clave, token=excluded.token, vence=excluded.vence, confirmado=0`)
+      .run(correo, nombre, hash(clave), t, Date.now() + 48 * 36e5);
+    await enviar(correo, 'Confirmá tu correo - Auditoría Farmacéutica',
+      `Para pedir el acceso, abrí este enlace (vence en 48 horas):\n${BASE}/confirmar.html#${t}\n\nSi no fuiste vos, ignorá este mensaje.`);
+  }
+  res.json({ ok: true });
+});
+app.post('/api/confirmar', async (req, res) => {
+  const s = q('SELECT * FROM solicitudes WHERE token=? AND vence>?').get(String(req.body.token || ''), Date.now());
+  if (!s) throw falla(410, 'El enlace venció o no es válido. Registrate de nuevo.');
+  if (!s.confirmado) {
+    await enviar(ADMIN, `Solicitud de acceso: ${s.nombre.replace(/[\r\n]/g, ' ')}`,
+      `${s.nombre} (${s.correo}) pide acceso.\n\nEntrá con tu usuario y aprobala o rechazala en:\n${BASE}/#usuarios`);
+    q('UPDATE solicitudes SET confirmado=1, vence=? WHERE id=?').run(Date.now() + 30 * 864e5, s.id);
+  }
+  res.json({ ok: true });
+});
+
 app.use('/api', (req, res, next) => { req.usuario = sesion(req); if (!req.usuario) throw falla(401, 'Iniciá sesión.'); next(); });
 const soloAdmin = (req) => { if (!req.usuario.admin) throw falla(403, 'Solo administradores.'); };
 
@@ -90,9 +133,52 @@ app.get('/api/usuarios', (req, res) => res.json(q('SELECT id,nombre FROM usuario
 app.post('/api/usuarios', (req, res) => {
   soloAdmin(req);
   const { usuario = '', nombre = '', clave = '' } = req.body;
-  if (usuario.length < 3 || clave.length < 8) throw falla(400, 'Usuario de 3+ y clave de 8+ caracteres.');
-  q('INSERT INTO usuarios(usuario,nombre,clave) VALUES(?,?,?)').run(usuario, nombre || usuario, hash(clave));
+  if (!correoValido(normal(usuario)) || clave.length < 8) throw falla(400, `Correo @${DOMINIO} y clave de 8+ caracteres.`);
+  q('INSERT INTO usuarios(usuario,nombre,clave) VALUES(?,?,?)').run(normal(usuario), nombre || usuario, hash(clave));
   res.json({ ok: true });
+});
+
+/* ---------- solicitudes de acceso (solo administrador) ---------- */
+app.get('/api/solicitudes', (req, res) => { soloAdmin(req); res.json(q('SELECT id,correo,nombre FROM solicitudes WHERE confirmado=1 AND vence>? ORDER BY id').all(Date.now())); });
+app.post('/api/solicitudes/:id/:que', async (req, res) => {
+  soloAdmin(req);
+  const s = q('SELECT * FROM solicitudes WHERE id=? AND confirmado=1').get(req.params.id), aprobar = req.params.que === 'aprobar';
+  if (!s || !['aprobar', 'rechazar'].includes(req.params.que)) throw falla(404, 'No existe la solicitud.');
+  transaccion(() => {
+    if (aprobar) q('INSERT INTO usuarios(usuario,nombre,clave) VALUES(?,?,?)').run(s.correo, s.nombre, s.clave);
+    q('DELETE FROM solicitudes WHERE id=?').run(s.id);
+  });
+  // La decisión ya quedó guardada aunque el aviso falle.
+  let avisado = true;
+  await enviar(s.correo, 'Tu solicitud de acceso - Auditoría Farmacéutica',
+    aprobar ? `Ya podés entrar con tu correo y tu clave:\n${BASE}` : 'Tu solicitud de acceso no fue aprobada.').catch(() => { avisado = false; });
+  res.json({ ok: true, avisado });
+});
+
+/* ---------- envío de planillas ---------- */
+app.post('/api/envios', async (req, res) => {
+  const { para_id, nombre = '', base64 = '', nota = '' } = req.body;
+  const para = q('SELECT id,usuario FROM usuarios WHERE id=?').get(Number(para_id) || 0);
+  const contenido = Buffer.from(String(base64), 'base64');
+  if (!para || para.id === req.usuario.id) throw falla(400, 'Elegí a quién enviarla.');
+  if (!/\.xlsx$/i.test(nombre) || contenido.subarray(0, 2).toString() !== 'PK' || contenido.length > 5e6) throw falla(400, 'Adjuntá la planilla en .xlsx (hasta 5 MB).');
+  q('INSERT INTO envios(de_id,para_id,nombre,nota,contenido,enviado) VALUES(?,?,?,?,?,?)')
+    .run(req.usuario.id, para.id, String(nombre).replace(/[^\p{L}\p{N} ._-]+/gu, '_').slice(0, 120), String(nota).slice(0, 500), contenido, Date.now());
+  avisar('envio');
+  let avisado = hayCorreo;
+  if (hayCorreo) await enviar(para.usuario, 'Recibiste una planilla de débitos',
+    `${req.usuario.nombre} te envió una planilla.\nEntrá para descargarla:\n${BASE}/#envios`).catch(() => { avisado = false; });
+  res.json({ ok: true, avisado });
+});
+app.get('/api/envios', (req, res) => {
+  const ver = (mia, otro) => q(`SELECT e.id,e.nombre,e.nota,e.enviado,e.visto,u.nombre persona FROM envios e JOIN usuarios u ON u.id=e.${otro} WHERE e.${mia}=? ORDER BY e.id DESC`).all(req.usuario.id);
+  res.json({ recibidas: ver('para_id', 'de_id'), enviadas: ver('de_id', 'para_id') });
+});
+app.get('/api/envios/:id/archivo', (req, res) => {
+  const e = q('SELECT * FROM envios WHERE id=? AND (de_id=? OR para_id=?)').get(req.params.id, req.usuario.id, req.usuario.id);
+  if (!e) throw falla(404, 'No existe la planilla.');
+  if (e.para_id === req.usuario.id && !e.visto) q('UPDATE envios SET visto=? WHERE id=?').run(Date.now(), e.id);
+  res.attachment(e.nombre).send(Buffer.from(e.contenido));
 });
 
 /* ---------- farmacias y vademécum ---------- */
@@ -253,6 +339,6 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: status === 500 ? 'Error interno.' : err.message });
 });
 
-const limpiar = () => { const t = Date.now(); for (const tabla of ['imagenes', 'capturas', 'sesiones']) q(`DELETE FROM ${tabla} WHERE vence<?`).run(t); };
+const limpiar = () => { const t = Date.now(); for (const tabla of ['imagenes', 'capturas', 'sesiones', 'solicitudes']) q(`DELETE FROM ${tabla} WHERE vence<?`).run(t); };
 limpiar(); setInterval(limpiar, 60000).unref();
 app.listen(PORT, () => console.log(`Auditoría farmacéutica en ${BASE}`));

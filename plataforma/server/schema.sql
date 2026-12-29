@@ -49,3 +49,12 @@ CREATE TABLE IF NOT EXISTS imagenes (
   id TEXT PRIMARY KEY, caja_id INTEGER NOT NULL REFERENCES cajas(id), receta_id INTEGER,
   tipo TEXT NOT NULL CHECK (tipo IN ('receta','ticket','orden')), mime TEXT NOT NULL,
   contenido BLOB NOT NULL, subida INTEGER NOT NULL, vence INTEGER NOT NULL);
+
+-- Registro: queda pendiente hasta confirmar el correo y que el administrador lo apruebe.
+CREATE TABLE IF NOT EXISTS solicitudes (
+  id INTEGER PRIMARY KEY, correo TEXT NOT NULL UNIQUE, nombre TEXT NOT NULL, clave TEXT NOT NULL,
+  token TEXT NOT NULL, vence INTEGER NOT NULL, confirmado INTEGER NOT NULL DEFAULT 0);
+-- Planillas que un usuario le manda a otro. No vencen: quedan guardadas para quien las recibe.
+CREATE TABLE IF NOT EXISTS envios (
+  id INTEGER PRIMARY KEY, de_id INTEGER NOT NULL REFERENCES usuarios(id), para_id INTEGER NOT NULL REFERENCES usuarios(id),
+  nombre TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '', contenido BLOB NOT NULL, enviado INTEGER NOT NULL, visto INTEGER);

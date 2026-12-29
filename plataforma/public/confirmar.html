@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Confirmar correo</title><link rel="stylesheet" href="estilo.css"></head><body>
+<header><span class="logo"></span>AUDITORÍA | FARMACIA</header>
+<main style="padding:16px">
+<div id="msg" role="status" hidden></div>
+<button id="ok">Confirmar mi correo y pedir acceso</button>
+<p><a href="/">Ir al ingreso</a></p>
+</main>
+<script type="module">
+// Se confirma con un botón para que los filtros de correo no lo hagan solos al revisar el enlace.
+import { $, api, decir } from './js/util.js';
+$('#ok').onclick = async () => {
+  try { await api('/api/confirmar', { token: location.hash.slice(1) }); $('#ok').hidden = true; decir('Listo. Te avisamos por correo cuando aprueben tu solicitud.', 'ok'); }
+  catch (e) { decir(e.message, 'err'); }
+};
+</script>
+</body></html>

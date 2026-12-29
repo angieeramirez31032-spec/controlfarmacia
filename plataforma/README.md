@@ -21,13 +21,20 @@ npm install
 ```bash
 npm start
 ```
-El primer ingreso crea el administrador. Todos usan la misma dirección del servidor, así comparten cajas.
+Copiá `.env.example` como `.env` y completalo. El primer ingreso crea el administrador (el correo de `ADMIN_CORREO`).
+Todos usan la misma dirección del servidor, así comparten cajas.
+
+## Acceso y envío de planillas
+- Solo correos `@iosfa.gob.ar`. La persona se registra, confirma desde su correo y el administrador aprueba en «Usuarios».
+- En «Envíos» se manda la planilla (.xlsx) a otra persona, que la descarga con su cuenta. El aviso por correo no lleva adjuntos.
 El celular tiene que llegar a esa dirección (misma red o un servidor interno con HTTPS).
 
 | Variable | Uso |
 |---|---|
 | `PUBLIC_URL` | Dirección que lleva el QR |
 | `MAIL_ENCARGADA` | Destinataria del borrador |
+| `ADMIN_CORREO` | Quién aprueba las solicitudes |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envío de correos |
 | `HORAS_IMAGEN` | Vida de las fotos (24) |
 | `DATA_DIR`, `PORT` | Ubicación de datos y puerto |
 

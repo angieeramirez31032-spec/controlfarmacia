@@ -3,7 +3,7 @@
 import ExcelJS from 'exceljs';
 import * as pdfjs from 'pdfjs-dist';
 import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.js';
-import { h, panel, tabla, api, campo, entrada, lista, decir, plata } from '../public/js/util.js';
+import { h, panel, tabla, api, campo, entrada, decir, plata } from '../public/js/util.js';
 import { PLANES, evaluar, liquidarDebitos } from '../shared/reglas.js';
 import { soloDigitos, sinAcentos } from '../shared/norm.js';
 
@@ -236,7 +236,8 @@ function tablaExcel(c, recetas, fechaControl) {
 
 export default async function (raiz) {
   const zona = h('div'), miniaturas = h('div', { className: 'minis' });
-  const leer = h('button', { id: 'leer', disabled: true }, 'Completar la planilla');
+  const leer = h('button', { id: 'leer', disabled: true }, 'Armar planilla nueva');
+  const sumando = h('button', { id: 'sumar', hidden: true }, 'Sumar a esta planilla');
   const bajar = h('button', { id: 'bajar', disabled: true }, 'Descargar planilla (.xlsx)');
   let sample = null, descargas = null, maximo = 5, vad = [];
 
@@ -248,9 +249,13 @@ export default async function (raiz) {
     miniaturas.replaceChildren(...hoja.fotos.map((f, i) => h('figure', { className: f.leida ? 'leida' : '' },
       h('img', { src: f.url, alt: `Foto ${i + 1}`, title: (f.leida ? 'Ya leída. ' : '') + 'Tocá para ampliar', onclick: (e) => e.target.closest('figure').classList.toggle('grande') }),
       h('button', { title: 'Quitar', 'aria-label': `Quitar foto ${i + 1}`, onclick: async () => { await borrar(f); pintarFotos(); } }, '×'))));
-    leer.disabled = !pendientes().length || !sample;
+    botones();
     limpiar.hidden = !hoja.fotos.some((f) => f.leida);
   };
+  function botones() {
+    leer.disabled = sumando.disabled = !pendientes().length || !sample;
+    sumando.hidden = !hoja.recetas.length || !pendientes().length;
+  }
   const agregar = async (input) => {
     for (const f of input.files) {
       let hojas;
@@ -264,7 +269,7 @@ export default async function (raiz) {
   // En la compu, adjuntar ya dispara la lectura. En el celular no: la planilla se arma en la compu.
   const archivos = h('input', { id: 'adjuntar', type: 'file', accept: ACEPTA, multiple: true, hidden: true, onchange: async () => {
     await agregar(archivos);
-    if (matchMedia('(min-width: 700px)').matches && !leer.disabled) await leer.onclick();
+    if (matchMedia('(min-width: 700px)').matches && !leer.disabled) await completar(false);
   } });
 
   /* ---------- planilla ---------- */
@@ -289,43 +294,34 @@ export default async function (raiz) {
       if (hoja.recetas.length || habia) { habia = hoja.recetas.length > 0; guardarHoja(); }
     };
     const dato = (etiqueta, k, tipo = 'text') => campo(etiqueta, entrada(k, tipo, { value: c[k], oninput: (e) => { c[k] = e.target.value; totalizar(); } }));
-    const tarjeta = (r, i) => {
-      const celda = (etiqueta, k, tipo = 'text', obj = r) => campo(etiqueta, entrada(k, tipo, { value: obj[k] ?? '', oninput: (e) => { obj[k] = tipo === 'number' ? Number(e.target.value) : e.target.value; totalizar(); } }));
-      const plan = lista('plan', Object.keys(PLANES).map((p) => [p, p]));
-      plan.value = r.datos.plan;
-      plan.onchange = () => { r.datos.plan = plan.value; r.planSupuesto = false; calcular(r, vad); pintarPlanilla(); };
-      const marca = h('input', { type: 'checkbox', checked: r.debitar, onchange: (e) => { r.debitar = e.target.checked; totalizar(); } });
-      return h('div', { className: r.avisos.length ? 'av' : 'ok' },
-        h('p', {}, h('label', { style: 'display:inline' }, marca, ` Debitar · Receta ${i + 1}${r.datos.nombre ? ' · ' + r.datos.nombre : ''}`)),
-        h('div', { className: 'g' }, celda('Nº DNI', 'dni', 'text', r.datos), celda('Fecha de dispensa', 'fechaDispensa', 'date', r.datos), campo('Plan', plan),
-          celda('Importe 100 %', 'importe100', 'number'), celda('A cargo OSFA', 'aCargo', 'number')),
-        celda('Descripción del error', 'descripcion'),
-        r.datos.renglones.length ? h('p', {}, r.datos.renglones.map((x) => `${x.envases ?? '?'} × ${x.producto || 'sin producto'}`).join(' · ')) : '',
-        r.avisos.length ? h('ul', {}, r.avisos.map((a) => h('li', {}, 'Revisar: ' + a))) : '',
-        h('button', { className: 'r', onclick: () => { hoja.recetas.splice(i, 1); pintarPlanilla(); } }, 'Quitar receta'));
-    };
     zona.replaceChildren(
       panel('Encabezado de la planilla', h('div', { className: 'g' }, dato('Provincia / localidad', 'provincia'), dato('Colegio / grupo', 'grupo'), dato('CUIT', 'cuit'),
         dato('Farmacia', 'farmacia'), dato('Carátula cierre', 'caratula'), dato('Nº de lote', 'lote'), dato('Bonificación %', 'bonif', 'number'),
         dato('Cantidad de recetas', 'cantidad', 'number'), dato('Controlado por', 'controlo'), dato('Observaciones', 'obs'))),
-      panel('Recetas leídas', hoja.recetas.length ? h('div', {}, hoja.recetas.map(tarjeta)) : h('p', {}, 'Todavía no se leyó ninguna.')),
       panel('Planilla completa', pie));
     totalizar();
   }
 
-  leer.onclick = async () => {
+  /* Cada lectura arma una planilla nueva; solo «Sumar a esta planilla» agrega a la que está abierta. */
+  const completar = async (sumar) => {
     const tanda = pendientes();
-    if (tanda.length > maximo) return decir(`Se leen hasta ${maximo} imágenes por vez. Quitá algunas y volvé a cargarlas después: se suman a la misma planilla.`, 'av');
-    leer.disabled = true; decir('Leyendo…', 'av');
+    leer.disabled = sumando.disabled = true; decir('Leyendo…', 'av');
     try {
-      const d = await sample.json(PEDIDO, { images: await Promise.all(tanda.map(comoBlob)), modelTier: 'default', cache: false,
-        onText: ({ text }) => decir(`Leyendo… ${(text.match(/"renglones"/g) || []).length} receta(s) hasta ahora.`, 'av') });
+      // Si hay más imágenes que las que entran en una consulta, se leen por partes para la misma planilla.
+      const d = { recetas: [] };
+      for (let i = 0; i < tanda.length; i += maximo) {
+        const parte = await sample.json(PEDIDO, { images: await Promise.all(tanda.slice(i, i + maximo).map(comoBlob)), modelTier: 'default', cache: false,
+          onText: ({ text }) => decir(`Leyendo… ${d.recetas.length + (text.match(/"renglones"/g) || []).length} receta(s) hasta ahora.`, 'av') });
+        d.recetas.push(...(Array.isArray(parte?.recetas) ? parte.recetas : []));
+        for (const k of ['farmacia', 'caratula', 'lote', 'recetasDelLote']) d[k] ||= parte?.[k];
+      }
       const leidas = Array.isArray(d?.recetas) ? d.recetas : [];
       if (!leidas.length && !txt(d?.caratula) && !txt(d?.lote)) return decir('No se reconoció ninguna receta. Probá con fotos más nítidas.', 'err');
       const c = hoja.cab, cuit = soloDigitos(d.farmacia?.cuit);
       // Una planilla por orden y por lote: si llegan documentos de otra, la anterior se guarda y se empieza de cero.
       const otra = ['caratula', 'lote'].some((k) => c[k] && txt(d[k]) && soloDigitos(c[k]) !== soloDigitos(d[k]));
-      if (otra) await archivarActual();
+      const nueva_ = hoja.recetas.length > 0 && (otra || (!sumar && leidas.some((x) => x.hayReceta !== false)));
+      if (nueva_) await archivarActual();
       if (Number(d.recetasDelLote) > 0) c.delLote = Number(d.recetasDelLote);
       if (!vad.length) vad = await (await import('./mock-vademecum.js')).cargar();
       if (cuit && c.cuit && cuit !== c.cuit) decir('Atención: esta tanda tiene otro CUIT que el de la planilla.', 'err');
@@ -345,7 +341,9 @@ export default async function (raiz) {
       c.provincia ||= lugares.sort((a, b) => veces(b) - veces(a))[0] || '';
       // Un ticket sin su receta no cuenta como receta ni entra en la planilla.
       const sinReceta = leidas.filter((x) => x.hayReceta === false).length;
+      let repetidas = 0;
       for (const x of leidas.filter((x) => x.hayReceta !== false)) {
+        if (txt(x.nro) && hoja.recetas.some((o) => o.nro === txt(x.nro))) { repetidas++; continue; }
         const nro = txt(x.nro), r = {
           nro, planSupuesto: !PLANES[x.plan], observaciones: (Array.isArray(x.observaciones) ? x.observaciones : []).map(txt).filter(Boolean),
           datos: { plan: PLANES[x.plan] ? x.plan : 'Ambulatorio', tipo: txt(x.tipo), fechaEmision: fecha(x.fechaEmision), fechaDispensa: fecha(x.fechaDispensa),
@@ -356,7 +354,6 @@ export default async function (raiz) {
         calcular(r, vad);
         const prov = sinAcentos(txt(x.provincia));
         if (prov && c.provincia && !sinAcentos(c.provincia).includes(prov)) r.avisos.unshift(`La receta es de ${txt(x.provincia)} y la planilla dice ${c.provincia}.`);
-        if (nro && hoja.recetas.some((o) => o.nro === nro)) r.avisos.unshift(`El Nº de receta ${nro} ya está en la planilla.`);
         hoja.recetas.push(r);
       }
       // La cantidad es la del detalle por lote; si no vino, las recetas cargadas.
@@ -364,11 +361,13 @@ export default async function (raiz) {
       for (const f of tanda) { f.leida = true; if (f.asset) { const { id, url, ...resto } = f; await nube.db.doc('fotos/' + id).set(resto).catch(() => {}); } }
       pintarFotos(); pintarPlanilla();
       zona.lastElementChild?.scrollIntoView({ behavior: 'smooth' });
-      decir(`${otra ? 'La planilla anterior quedó en «Planillas debitadas» y esta es nueva. ' : ''}Recetas leídas: ${leidas.length - sinReceta}.${sinReceta ? ` Comprobantes sin receta (no se cuentan): ${sinReceta}.` : ''} ${c.delLote > hoja.recetas.length ? ` Faltan ${c.delLote - hoja.recetas.length} recetas del lote.` : ''} Compará cada dato con el original antes de descargar.`, 'ok');
+      decir(`${nueva_ ? 'La planilla anterior quedó en «Planillas debitadas» y esta es nueva. ' : ''}Recetas leídas: ${leidas.length - sinReceta - repetidas}.${repetidas ? ` Repetidas (no se vuelven a cargar): ${repetidas}.` : ''}${sinReceta ? ` Comprobantes sin receta (no se cuentan): ${sinReceta}.` : ''} ${c.delLote > hoja.recetas.length ? ` Faltan ${c.delLote - hoja.recetas.length} recetas del lote.` : ''} Compará cada dato con el original antes de descargar.`, 'ok');
     } catch (e) {
       decir(e?.code === 'not_granted' ? 'No se autorizó el uso de la IA.' : e?.code === 'rate_limited' ? 'Límite de uso alcanzado. Probá más tarde.' : 'No se pudieron leer los archivos. Probá con fotos más nítidas.', 'err');
-    } finally { leer.disabled = !pendientes().length || !sample; }
+    } finally { botones(); }
   };
+  leer.onclick = () => completar(false);
+  sumando.onclick = () => completar(true);
 
   const descargar = async (c, recetas, fechaControl) => {
     try {
@@ -443,7 +442,7 @@ export default async function (raiz) {
   raiz.append(panel('Documentación',
     h('p', {}, 'Sacá fotos o adjuntá fotos y PDF: recetas, tickets o remitos, troqueles y carátula.'), estado,
     h('label', { className: 'btn' }, '📷 Sacar foto', camara), h('label', { className: 'btn' }, '📎 Adjuntar archivos', archivos),
-    miniaturas, leer, ' ', limpiar), zona, panel('Planillas debitadas', lista_));
+    miniaturas, leer, ' ', sumando, ' ', limpiar), zona, panel('Planillas debitadas', lista_));
   pintarGuardadas();
   redibujar = pintarFotos; pintarFotos(); pintarPlanilla();
   await conectar();

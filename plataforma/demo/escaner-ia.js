@@ -203,6 +203,37 @@ function calcular(r, vad) {
   r.debitar = r.errores.length > 0;
 }
 
+/* Tabla con las mismas celdas y estilos que la plantilla. */
+const totalesDe = (c, recetas) => liquidarDebitos(recetas.filter((r) => r.debitar), Number(c.bonif) || 0);
+function tablaExcel(c, recetas, fechaControl) {
+      // Cada celda es [valor, estilo, columnas que ocupa]; los estilos copian los de la plantilla.
+      const F = (celdas, clase = '') => h('tr', { className: clase }, celdas.map(([v = '', e = '', n = 1]) => h('td', { className: e, colSpan: n }, v ?? '')));
+      const V = ['', '', 5], dato = (rotulo, valor) => F([[rotulo, 'x-gris'], [valor, 'x-caja'], ['', '', 3]]);
+  const t = totalesDe(c, recetas), D = recetas.filter((r) => r.debitar);
+  const renglones = D.map((r) => F([[r.datos.dni, 'x-r'], [r.datos.fechaDispensa.split('-').reverse().join('/'), 'x-r x-der'], [r.descripcion, 'x-r'], [plata(Number(r.importe100)), 'x-r x-der'], [plata(Number(r.aCargo)), 'x-r x-der']]));
+      while (renglones.length < 11) renglones.push(F(Array.from({ length: 5 }, () => ['', 'x-r'])));
+  return h('div', { className: 'scroll entera' }, h('table', { className: 'excel' },
+          h('colgroup', {}, [148, 160, 247, 165, 110].map((w) => h('col', { style: `width:${w}px` }))),
+          h('tbody', {},
+            F([['', '', 2], ['PLANILLA DE DÉBITOS', 'x-titulo'], ['', '', 2]]), F([['', '', 2], ['OSFA', 'x-osfa'], ['', '', 2]]),
+            dato('PROVINCIA/LOCALIDAD', c.provincia), dato('COLEGIO/GRUPO', c.grupo), dato('CUIT', c.cuit), dato('FARMACIA', c.farmacia),
+            dato('CARATULA CIERRE', c.caratula), dato('Nº DE LOTE', c.lote), dato('BONIFICACION', c.bonif === '' ? '' : Number(c.bonif).toFixed(2).replace('.', ',') + ' %'),
+            F([['PLAN', 'x-gris'], [(c.plan || [...new Set((D.length ? D : recetas).map((r) => r.datos.plan))].join(', ')).toUpperCase(), 'x-caja'], ['CANTIDAD RECETAS', 'x-gris'], [c.cantidad, 'x-caja x-der'], []]),
+            F([V]),
+            F(['Nº DNI', 'FECHA DISPEN.', 'DESCRIPCION DE ERROR', 'IMPORTE 100%', 'A CARGO OSFA'].map((t) => [t, 'x-verde'])),
+            renglones,
+            F([['', '', 2], ['TOTAL:', 'x-caja x-der'], [plata(t.total100), 'x-caja x-der'], [plata(t.cargo), 'x-caja x-der']]),
+            F([V]),
+            F([['', '', 3], ['BONIFICACION', 'x-verde x-izq'], [plata(t.bonificacion), 'x-caja x-der']]),
+            F([['', '', 3], ['A DEBITAR', 'x-verde x-izq'], [plata(t.aDebitar), 'x-caja x-der x-n']]),
+            F([V]),
+            F([['OBSERVACIONES', 'x-azul', 3], ['CANT.RECETAS DEBITADAS', 'x-verde x-izq'], [D.length, 'x-caja x-der']]),
+            F([[c.obs, 'x-r', 3], ['', '', 2]]),
+            F([V]),
+            F([['CONTROLADO POR:', 'x-firma'], [c.controlo, 'x-r'], ['', '', 3]]),
+            F([['FECHA', 'x-firma'], [fechaControl, 'x-r'], ['', '', 3]], 'fecha'))));
+}
+
 export default async function (raiz) {
   const zona = h('div'), miniaturas = h('div', { className: 'minis' });
   const leer = h('button', { id: 'leer', disabled: true }, 'Completar la planilla');
@@ -244,43 +275,17 @@ export default async function (raiz) {
     nueva.textContent = 'Nueva planilla';
     hoja.recetas = []; for (const k of Object.keys(hoja.cab)) hoja.cab[k] = ''; pintarPlanilla();
   } }, 'Nueva planilla');
-  const filas = () => hoja.recetas.filter((r) => r.debitar);
-  const nombreArchivo = () => `debitos_${(hoja.cab.farmacia || 'farmacia').replace(/[^\p{L}\p{N}-]+/gu, '_').replace(/^_+|_+$/g, '')}.xlsx`;
-  const totales = () => liquidarDebitos(filas(), Number(hoja.cab.bonif) || 0);
+  const nombreArchivo = (cab = hoja.cab) => `debitos_${(cab.farmacia || 'farmacia').replace(/[^\p{L}\p{N}-]+/gu, '_').replace(/^_+|_+$/g, '')}.xlsx`;
   function pintarPlanilla() {
     const c = hoja.cab, pie = h('div');
     // Vista con las mismas celdas que la plantilla; se actualiza con cada corrección.
     const totalizar = () => {
-      const t = totales(), D = filas();
-      // Cada celda es [valor, estilo, columnas que ocupa]; los estilos copian los de la plantilla.
-      const F = (celdas, clase = '') => h('tr', { className: clase }, celdas.map(([v = '', e = '', n = 1]) => h('td', { className: e, colSpan: n }, v ?? '')));
-      const V = ['', '', 5], dato = (rotulo, valor) => F([[rotulo, 'x-gris'], [valor, 'x-caja'], ['', '', 3]]);
-      const renglones = D.map((r) => F([[r.datos.dni, 'x-r'], [r.datos.fechaDispensa.split('-').reverse().join('/'), 'x-r x-der'], [r.descripcion, 'x-r'], [plata(Number(r.importe100)), 'x-r x-der'], [plata(Number(r.aCargo)), 'x-r x-der']]));
-      while (renglones.length < 11) renglones.push(F(Array.from({ length: 5 }, () => ['', 'x-r'])));
       pie.replaceChildren(
-        h('p', {}, h('b', {}, hoja.recetas.length ? 'Archivo listo: ' : 'Planilla en blanco: '), nombreArchivo()), bajar, ' ', nueva,
-        h('div', { className: 'scroll entera' }, h('table', { className: 'excel' },
-          h('colgroup', {}, [148, 160, 247, 165, 110].map((w) => h('col', { style: `width:${w}px` }))),
-          h('tbody', {},
-            F([['', '', 2], ['PLANILLA DE DÉBITOS', 'x-titulo'], ['', '', 2]]), F([['', '', 2], ['OSFA', 'x-osfa'], ['', '', 2]]),
-            dato('PROVINCIA/LOCALIDAD', c.provincia), dato('COLEGIO/GRUPO', c.grupo), dato('CUIT', c.cuit), dato('FARMACIA', c.farmacia),
-            dato('CARATULA CIERRE', c.caratula), dato('Nº DE LOTE', c.lote), dato('BONIFICACION', c.bonif === '' ? '' : Number(c.bonif).toFixed(2).replace('.', ',') + ' %'),
-            F([['PLAN', 'x-gris'], [[...new Set((D.length ? D : hoja.recetas).map((r) => r.datos.plan))].join(', ').toUpperCase(), 'x-caja'], ['CANTIDAD RECETAS', 'x-gris'], [c.cantidad, 'x-caja x-der'], []]),
-            F([V]),
-            F(['Nº DNI', 'FECHA DISPEN.', 'DESCRIPCION DE ERROR', 'IMPORTE 100%', 'A CARGO OSFA'].map((t) => [t, 'x-verde'])),
-            renglones,
-            F([['', '', 2], ['TOTAL:', 'x-caja x-der'], [plata(t.total100), 'x-caja x-der'], [plata(t.cargo), 'x-caja x-der']]),
-            F([V]),
-            F([['', '', 3], ['BONIFICACION', 'x-verde x-izq'], [plata(t.bonificacion), 'x-caja x-der']]),
-            F([['', '', 3], ['A DEBITAR', 'x-verde x-izq'], [plata(t.aDebitar), 'x-caja x-der x-n']]),
-            F([V]),
-            F([['OBSERVACIONES', 'x-azul', 3], ['CANT.RECETAS DEBITADAS', 'x-verde x-izq'], [D.length, 'x-caja x-der']]),
-            F([[c.obs, 'x-r', 3], ['', '', 2]]),
-            F([V]),
-            F([['CONTROLADO POR:', 'x-firma'], [c.controlo, 'x-r'], ['', '', 3]]),
-            F([['FECHA', 'x-firma'], [hoyTexto(), 'x-r'], ['', '', 3]], 'fecha')))));
+        h('p', {}, h('b', {}, hoja.recetas.length ? 'Archivo listo: ' : 'Planilla en blanco: '), nombreArchivo()), archivar, ' ', bajar, ' ', nueva,
+        tablaExcel(c, hoja.recetas, hoyTexto()));
       bajar.disabled = !descargas || !hoja.recetas.length;
       nueva.hidden = !hoja.recetas.length;
+      archivar.hidden = !hoja.recetas.length;
       if (hoja.recetas.length || habia) { habia = hoja.recetas.length > 0; guardarHoja(); }
     };
     const dato = (etiqueta, k, tipo = 'text') => campo(etiqueta, entrada(k, tipo, { value: c[k], oninput: (e) => { c[k] = e.target.value; totalizar(); } }));
@@ -318,9 +323,9 @@ export default async function (raiz) {
       const leidas = Array.isArray(d?.recetas) ? d.recetas : [];
       if (!leidas.length && !txt(d?.caratula) && !txt(d?.lote)) return decir('No se reconoció ninguna receta. Probá con fotos más nítidas.', 'err');
       const c = hoja.cab, cuit = soloDigitos(d.farmacia?.cuit);
-      // Una planilla por orden y por lote: no se mezclan.
-      const otra = [['caratula', 'la orden'], ['lote', 'el lote']].find(([k]) => c[k] && txt(d[k]) && soloDigitos(c[k]) !== soloDigitos(d[k]));
-      if (otra) return decir(`Estos documentos son de ${otra[0] === 'caratula' ? 'otra orden' : 'otro lote'}: ${otra[1]} es ${txt(d[otra[0]])} y la planilla es de ${c[otra[0]]}. Tocá «Nueva planilla» y volvé a leerlos.`, 'err');
+      // Una planilla por orden y por lote: si llegan documentos de otra, la anterior se guarda y se empieza de cero.
+      const otra = ['caratula', 'lote'].some((k) => c[k] && txt(d[k]) && soloDigitos(c[k]) !== soloDigitos(d[k]));
+      if (otra) await archivarActual();
       if (Number(d.recetasDelLote) > 0) c.delLote = Number(d.recetasDelLote);
       if (!vad.length) vad = await (await import('./mock-vademecum.js')).cargar();
       if (cuit && c.cuit && cuit !== c.cuit) decir('Atención: esta tanda tiene otro CUIT que el de la planilla.', 'err');
@@ -359,23 +364,23 @@ export default async function (raiz) {
       for (const f of tanda) { f.leida = true; if (f.asset) { const { id, url, ...resto } = f; await nube.db.doc('fotos/' + id).set(resto).catch(() => {}); } }
       pintarFotos(); pintarPlanilla();
       zona.lastElementChild?.scrollIntoView({ behavior: 'smooth' });
-      decir(`Recetas leídas: ${leidas.length - sinReceta}.${sinReceta ? ` Comprobantes sin receta (no se cuentan): ${sinReceta}.` : ''} ${c.delLote > hoja.recetas.length ? ` Faltan ${c.delLote - hoja.recetas.length} recetas del lote.` : ''} Compará cada dato con el original antes de descargar.`, 'ok');
+      decir(`${otra ? 'La planilla anterior quedó en «Planillas debitadas» y esta es nueva. ' : ''}Recetas leídas: ${leidas.length - sinReceta}.${sinReceta ? ` Comprobantes sin receta (no se cuentan): ${sinReceta}.` : ''} ${c.delLote > hoja.recetas.length ? ` Faltan ${c.delLote - hoja.recetas.length} recetas del lote.` : ''} Compará cada dato con el original antes de descargar.`, 'ok');
     } catch (e) {
       decir(e?.code === 'not_granted' ? 'No se autorizó el uso de la IA.' : e?.code === 'rate_limited' ? 'Límite de uso alcanzado. Probá más tarde.' : 'No se pudieron leer los archivos. Probá con fotos más nítidas.', 'err');
     } finally { leer.disabled = !pendientes().length || !sample; }
   };
 
-  bajar.onclick = async () => {
+  const descargar = async (c, recetas, fechaControl) => {
     try {
       const { datos } = await (await fetch('plantilla.json')).json();
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(Uint8Array.from(atob(datos), (x) => x.charCodeAt(0)));
-      const ws = wb.worksheets[0], c = hoja.cab, D = filas(), extra = Math.max(0, D.length - 11);
+      const ws = wb.worksheets[0], D = recetas.filter((r) => r.debitar), extra = Math.max(0, D.length - 11);
       for (let i = 0; i < extra; i++) ws.insertRow(23, [], 'i');
       const pon = (celda, v) => { ws.getCell(celda).value = v; };
       pon('B3', c.provincia); pon('B4', c.grupo); pon('B5', c.cuit); pon('B6', c.farmacia); pon('B7', c.caratula); pon('B8', c.lote);
       pon('B9', (Number(c.bonif) || 0) / 100); ws.getCell('B9').numFmt = '0.00%';
-      pon('B10', [...new Set((D.length ? D : hoja.recetas).map((r) => r.datos.plan))].join(', ')); pon('D10', Number(c.cantidad) || hoja.recetas.length);
+      pon('B10', c.plan || [...new Set((D.length ? D : recetas).map((r) => r.datos.plan))].join(', ')); pon('D10', Number(c.cantidad) || recetas.length);
       D.forEach((r, i) => {
         const f = ws.getRow(13 + i);
         f.getCell(1).value = String(r.datos.dni);
@@ -384,28 +389,72 @@ export default async function (raiz) {
         f.getCell(4).value = Number(r.importe100) || 0; f.getCell(5).value = Number(r.aCargo) || 0;
         f.getCell(4).numFmt = f.getCell(5).numFmt = '"$" #,##0.00';
       });
-      const t = totales(), tot = 24 + extra;
+      const t = totalesDe(c, recetas), tot = 24 + extra;
       pon(`D${tot}`, { formula: `SUM(D13:D${23 + extra})`, result: t.total100 });
       pon(`E${tot}`, { formula: `SUM(E13:E${23 + extra})`, result: t.cargo });
       pon(`E${26 + extra}`, { formula: `D${tot}*B9`, result: t.bonificacion });
       pon(`E${27 + extra}`, { formula: `E${tot}-E${26 + extra}`, result: t.aDebitar });
-      pon(`A${30 + extra}`, c.obs); pon(`E${29 + extra}`, D.length); pon(`B${32 + extra}`, c.controlo); pon(`B${33 + extra}`, hoyTexto());
-      await descargas.save({ filename: nombreArchivo(),
+      pon(`A${30 + extra}`, c.obs); pon(`E${29 + extra}`, D.length); pon(`B${32 + extra}`, c.controlo); pon(`B${33 + extra}`, fechaControl);
+      await descargas.save({ filename: nombreArchivo(c),
         data: new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) });
     } catch { decir('No se descargó la planilla.', 'err'); }
   };
+  bajar.onclick = () => descargar(hoja.cab, hoja.recetas, hoyTexto());
+
+  /* ---------- planillas debitadas ---------- */
+  const lista_ = h('div');
+  let guardadas = [], abierta = null;
+  const cuando = (ms) => new Date(ms).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const diaDe = (ms) => new Date(ms).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const pintarGuardadas = () => {
+    lista_.replaceChildren(...(guardadas.length ? guardadas.map((g) => {
+      const D = g.recetas.length, quitar = h('button', { className: 'r', onclick: async () => {
+        if (quitar.textContent === 'Eliminar') { quitar.textContent = 'Tocá de nuevo para eliminarla'; return setTimeout(() => (quitar.textContent = 'Eliminar'), 4000); }
+        try { if (nube) await nube.db.doc('guardadas/' + g.id).delete(); guardadas = guardadas.filter((x) => x.id !== g.id); pintarGuardadas(); }
+        catch { decir('No se pudo eliminar.', 'err'); }
+      } }, 'Eliminar');
+      return h('div', { className: 'ok' },
+        h('p', {}, h('b', {}, cuando(g.t)), ` · ${g.cab.farmacia || 'Sin farmacia'} · Carátula ${g.cab.caratula || '—'} · Lote ${g.cab.lote || '—'} · ${D} débito(s) · A debitar ${plata(totalesDe(g.cab, g.recetas).aDebitar)}`),
+        h('button', { onclick: () => { abierta = abierta === g.id ? null : g.id; pintarGuardadas(); } }, abierta === g.id ? 'Ocultar' : 'Ver'), ' ',
+        h('button', { disabled: !descargas, onclick: () => descargar(g.cab, g.recetas, diaDe(g.t)) }, 'Descargar (.xlsx)'), ' ', quitar,
+        abierta === g.id ? tablaExcel(g.cab, g.recetas, diaDe(g.t)) : '');
+    }) : [h('p', {}, 'Todavía no guardaste ninguna.')]));
+  };
+  /* Guarda la planilla actual (solo lo que va impreso) y arranca otra en blanco. */
+  const archivarActual = async () => {
+    const id = crypto.randomUUID(), datos = { t: Date.now(), cab: { ...hoja.cab }, recetas: hoja.recetas.filter((r) => r.debitar).map((r) => ({
+      debitar: true, descripcion: r.descripcion, importe100: r.importe100, aCargo: r.aCargo, datos: { dni: r.datos.dni, fechaDispensa: r.datos.fechaDispensa, plan: r.datos.plan } })) };
+    datos.cab.cantidad ||= hoja.recetas.length;
+    datos.cab.plan = [...new Set((datos.recetas.length ? datos.recetas : hoja.recetas).map((r) => r.datos.plan))].join(', ');
+    if (nube) await nube.db.doc('guardadas/' + id).set(datos);
+    if (!guardadas.some((g) => g.id === id)) guardadas.unshift({ id, ...datos });
+    hoja.recetas = []; for (const k of Object.keys(hoja.cab)) hoja.cab[k] = '';
+    // Las fotos ya usadas se borran para que la próxima no se mezcle.
+    for (const f of [...hoja.fotos]) if (f.leida) await borrar(f).catch(() => {});
+    pintarFotos(); pintarPlanilla(); pintarGuardadas();
+  };
+  const archivar = h('button', { id: 'guardar', onclick: async () => {
+    archivar.disabled = true;
+    try { await archivarActual(); decir('Planilla guardada en «Planillas debitadas».', 'ok'); }
+    catch { decir('No se pudo guardar la planilla. Probá de nuevo.', 'err'); }
+    finally { archivar.disabled = false; }
+  } }, 'Guardar planilla');
 
   raiz.append(panel('Documentación',
     h('p', {}, 'Sacá fotos o adjuntá fotos y PDF: recetas, tickets o remitos, troqueles y carátula.'), estado,
     h('label', { className: 'btn' }, '📷 Sacar foto', camara), h('label', { className: 'btn' }, '📎 Adjuntar archivos', archivos),
-    miniaturas, leer, ' ', limpiar), zona);
+    miniaturas, leer, ' ', limpiar), zona, panel('Planillas debitadas', lista_));
+  pintarGuardadas();
   redibujar = pintarFotos; pintarFotos(); pintarPlanilla();
   await conectar();
+  nube?.db.collection('guardadas').onSnapshot((snap) => {
+    guardadas = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.t - a.t); pintarGuardadas();
+  }, () => decir('No se pudieron traer las planillas guardadas.', 'err'));
   estado.textContent = nube
     ? 'Para escanear con el celular, abrí esta misma página con tu cuenta: las fotos aparecen acá. Se borran a las 24 horas.'
     : 'Las fotos quedan solo en este equipo: la sincronización con el celular no está disponible en esta vista.';
   pintarFotos();
-  sample = await usar('sample'); descargas = await usar('downloads');
+  sample = await usar('sample'); descargas = await usar('downloads'); pintarGuardadas();
   const limites = sample && await sample.limits().catch(() => null);
   if (limites?.images) maximo = limites.images.maxCount; else { sample = null; decir('La lectura con IA no está disponible en esta vista: abrí la página desde claude.ai con tu sesión.', 'av'); }
   pintarFotos(); pintarPlanilla();

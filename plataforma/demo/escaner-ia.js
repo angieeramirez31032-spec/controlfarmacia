@@ -5,7 +5,7 @@ import * as pdfjs from 'pdfjs-dist';
 import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.js';
 import { h, panel, tabla, api, campo, entrada, lista, decir, plata } from '../public/js/util.js';
 import { PLANES, evaluar, liquidarDebitos } from '../shared/reglas.js';
-import { soloDigitos } from '../shared/norm.js';
+import { soloDigitos, sinAcentos } from '../shared/norm.js';
 
 globalThis.pdfjsWorker = pdfWorker;
 const ACEPTA = 'image/*,application/pdf';
@@ -78,10 +78,11 @@ const PEDIDO = `Las imágenes son documentación de farmacia argentina: recetas 
 Respondé solo JSON:
 {"farmacia":{"cuit":"solo dígitos o null","nombre":string|null},"caratula":string|null,"lote":string|null,
 "recetas":[{"nro":string|null,"tipo":"manual|electronica|null","plan":"uno de: ${Object.keys(PLANES).join(', ')}; o null si no figura",
-"fechaEmision":"AAAA-MM-DD|null","fechaDispensa":"AAAA-MM-DD|null","nombre":string|null,"dni":"solo dígitos|null","leyendaTP":"si|no|null (leyenda Tratamiento prolongado)",
+"fechaEmision":"AAAA-MM-DD|null","fechaDispensa":"AAAA-MM-DD|null","nombre":string|null,"dni":"solo dígitos|null","provincia":string|null,"localidad":string|null,"leyendaTP":"si|no|null (leyenda Tratamiento prolongado)",
 "renglones":[{"troquel":"número impreso|null","producto":"marca, droga, concentración y presentación","recetados":number|null,"envases":number|null,"pvp":"precio unitario al 100% como número|null","tamano":"grande|chico|null","atbInyectable":boolean,"monodosis":number|null}],
 "requisitos":{"obraSocial":"si|no|null","generico":"si|no|null","firmaMedico":"si|no|null","sinEnmiendas":"si|no|null","firmaAfiliado":"si|no|null","comprobante":"si|no|null","troqueles":"si|no|null","firmaFarmacia":"si|no|null"},
 "observaciones":["cambios de tinta, enmiendas, tachaduras, datos que no coinciden u otra cosa rara que se vea"]}]}
+La provincia SIEMPRE figura en la receta: buscala en el domicilio del profesional o del consultorio, en la matrícula (por ejemplo "Ministerio de Salud de …"), en el sello o en el encabezado. Si leés el nombre de una provincia argentina, poné esa; "localidad" es la ciudad que la acompaña.
 Usá "no" solo si la imagen muestra claramente que falta; si esa parte no fue fotografiada, null.`;
 
 const txt = (v) => (v == null || v === 'null' ? '' : String(v).trim());
@@ -195,6 +196,10 @@ export default async function (raiz) {
         if (f && r.total === 1) { c.provincia ||= [f.provincia, f.localidad].filter(Boolean).join(' / '); c.bonif = c.bonif !== '' ? c.bonif : f.bonificacion ?? ''; c.grupo ||= JSON.parse(f.extra || '{}')['TIPO DE PRESTADOR'] || ''; }
       } else c.farmacia ||= txt(d.farmacia?.nombre);
       c.caratula ||= txt(d.caratula); c.lote ||= txt(d.lote);
+      // Si la farmacia no la definió, la provincia es la que más se repite en las recetas.
+      const lugares = leidas.filter((x) => txt(x.provincia)).map((x) => [txt(x.provincia), txt(x.localidad)].filter(Boolean).join(' / ').toUpperCase());
+      const veces = (l) => lugares.filter((o) => o === l).length;
+      c.provincia ||= lugares.sort((a, b) => veces(b) - veces(a))[0] || '';
       for (const x of leidas) {
         const nro = txt(x.nro), r = {
           nro, planSupuesto: !PLANES[x.plan], observaciones: (Array.isArray(x.observaciones) ? x.observaciones : []).map(txt).filter(Boolean),
@@ -203,6 +208,8 @@ export default async function (raiz) {
             renglones: (Array.isArray(x.renglones) ? x.renglones : []).map((y) => ({ ...y, producto: txt(y.producto), troquel: txt(y.troquel), tamano: txt(y.tamano) })) },
         };
         calcular(r, vad);
+        const prov = sinAcentos(txt(x.provincia));
+        if (prov && c.provincia && !sinAcentos(c.provincia).includes(prov)) r.avisos.unshift(`La receta es de ${txt(x.provincia)} y la planilla dice ${c.provincia}.`);
         if (nro && hoja.recetas.some((o) => o.nro === nro)) r.avisos.unshift(`El Nº de receta ${nro} ya está en la planilla.`);
         hoja.recetas.push(r);
       }

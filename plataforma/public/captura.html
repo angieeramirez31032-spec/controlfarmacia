@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Captura</title><link rel="stylesheet" href="estilo.css"></head><body>
+<header><span class="logo"></span>CAPTURA<span id="quien"></span></header>
+<main>
+<div id="msg" role="status" hidden></div>
+<section><h2>1 · Qué vas a fotografiar</h2><div><select id="tipo"><option value="receta">Receta</option><option value="ticket">Ticket / remito</option><option value="orden">Orden / autorización</option></select></div></section>
+<section><h2>2 · Foto</h2><div><input id="foto" type="file" accept="image/*" capture="environment">
+<p>Para recortar, arrastrá el dedo sobre la foto (opcional).</p>
+<canvas id="lienzo" style="max-width:100%;touch-action:none"></canvas>
+<div class="fila"><button id="enviar" disabled>Enviar a la PC</button><button id="sin" class="y">Quitar recorte</button></div></div></section>
+</main>
+<script type="module" src="js/captura.js"></script>
+</body></html>

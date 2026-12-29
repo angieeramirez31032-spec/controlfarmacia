@@ -334,6 +334,13 @@ export async function planillas(raiz) {
   await conectar(); descargas ||= await usar('downloads'); await ordenar(); pintar();
 }
 
+/* Alfa Beta: enlace a su sitio. No se copia la lista porque su aviso legal prohíbe reproducirla. */
+export async function alfabeta(raiz) {
+  raiz.append(panel('Precios de medicamentos · Alfa Beta',
+    h('p', {}, 'Se abre en otra pestaña, directo en el sitio de Alfa Beta, así ves siempre los precios que tienen publicados.'),
+    h('a', { className: 'btn', href: 'https://www.alfabeta.net/precio/', target: '_blank', rel: 'noopener' }, 'Abrir Alfa Beta')));
+}
+
 export default async function (raiz) {
   const zona = h('div'), miniaturas = h('div', { className: 'minis' });
   const leer = h('button', { id: 'leer', disabled: true }, 'Armar planilla nueva');

@@ -7,7 +7,8 @@ import farmacias from './farmacias.js';
 
 export const estado = { usuario: null, caja: null, destino: '', alEvento: null };
 const VISTAS = { cajas: ['Cajas y lotes', cajas], escaner: ['Escáner', lectura.default], mesa: ['Mesa de control', mesa], vademecum: ['Vademécum', vademecum], farmacias: ['Farmacias', farmacias] };
-// La demo suma la pestaña de planillas guardadas.
+// La demo suma las pestañas de Alfa Beta y de planillas guardadas.
+if (lectura.alfabeta) VISTAS.alfabeta = ['Alfa Beta', lectura.alfabeta];
 if (lectura.planillas) VISTAS.planillas = ['Planillas debitadas', lectura.planillas];
 
 async function mostrar() {

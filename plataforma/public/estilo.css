@@ -39,3 +39,6 @@ input,select{border-width:0 0 1px!important;border-radius:0!important}input[type
 @media(max-width:900px){.mesa{grid-template-columns:1fr}.fotos{position:static;max-height:50vh}}
 @media(max-width:600px){aside{display:none}main{padding:8px}header{font-size:16px;padding:10px}#quien,#miga{display:none}}
 label.btn{color:#fff;margin-right:8px;margin-bottom:8px;font-size:14px}.pdf{display:block;padding:24px;border:1px solid var(--ln);text-align:center;color:var(--az)}
+/* Letra y fondo explícitos: que no los cambie el tema del visor o del navegador. */
+html body input,html body select,html body textarea,html body option{color:#222;background-color:#fff;-webkit-text-fill-color:#222;caret-color:#222}
+html body input::placeholder,html body textarea::placeholder{color:#777;-webkit-text-fill-color:#777}

@@ -3,7 +3,7 @@
 import ExcelJS from 'exceljs';
 import * as pdfjs from 'pdfjs-dist';
 import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.js';
-import { h, panel, api, campo, entrada, lista, decir, plata } from '../public/js/util.js';
+import { h, panel, tabla, api, campo, entrada, lista, decir, plata } from '../public/js/util.js';
 import { PLANES, evaluar, liquidarDebitos } from '../shared/reglas.js';
 import { soloDigitos } from '../shared/norm.js';
 
@@ -37,7 +37,9 @@ const conectar = () => (conectar.p ||= (async () => {
 async function guardar(p) {
   if (!nube) return void hoja.fotos.push({ ...p, url: URL.createObjectURL(p.blob) });
   const { id } = await nube.assets.upload(p.blob);
-  await nube.db.doc('fotos/' + crypto.randomUUID()).set({ asset: id, nombre: p.nombre, t: Date.now() });
+  const clave = crypto.randomUUID(), datos = { asset: id, nombre: p.nombre, t: Date.now() };
+  await nube.db.doc('fotos/' + clave).set(datos);
+  if (!hoja.fotos.some((f) => f.id === clave)) hoja.fotos.push({ id: clave, ...datos, url: '/_blob/' + id });
 }
 async function borrar(f) {
   if (!f.asset) return void hoja.fotos.splice(hoja.fotos.indexOf(f), 1);
@@ -102,7 +104,7 @@ function calcular(r, vad) {
 
 export default async function (raiz) {
   const zona = h('div'), miniaturas = h('div', { className: 'g' });
-  const leer = h('button', { id: 'leer', disabled: true }, 'Leer y completar la planilla');
+  const leer = h('button', { id: 'leer', disabled: true }, 'Completar la planilla');
   const bajar = h('button', { id: 'bajar', disabled: true }, 'Descargar planilla (.xlsx)');
   let sample = null, descargas = null, maximo = 5, vad = [];
 
@@ -126,18 +128,30 @@ export default async function (raiz) {
     input.value = ''; pintarFotos();
   };
   const camara = h('input', { id: 'camara', type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: () => agregar(camara) });
-  const archivos = h('input', { id: 'adjuntar', type: 'file', accept: ACEPTA, multiple: true, hidden: true, onchange: () => agregar(archivos) });
+  // En la compu, adjuntar ya dispara la lectura. En el celular no: la planilla se arma en la compu.
+  const archivos = h('input', { id: 'adjuntar', type: 'file', accept: ACEPTA, multiple: true, hidden: true, onchange: async () => {
+    await agregar(archivos);
+    if (matchMedia('(min-width: 700px)').matches && !leer.disabled) await leer.onclick();
+  } });
 
   /* ---------- planilla ---------- */
   const filas = () => hoja.recetas.filter((r) => r.debitar);
   const totales = () => liquidarDebitos(filas(), Number(hoja.cab.bonif) || 0);
   function pintarPlanilla() {
     const c = hoja.cab, pie = h('div');
+    // Vista de la planilla tal como va al Excel; se actualiza con cada corrección.
     const totalizar = () => {
-      const t = totales();
-      pie.replaceChildren(h('p', {}, `Total 100 %: ${plata(t.total100)} · A cargo OSFA: ${plata(t.cargo)} · Bonificación: ${plata(t.bonificacion)}`),
-        h('p', {}, h('b', {}, `A debitar: ${plata(t.aDebitar)}`), ` · Recetas debitadas: ${filas().length}`));
-      bajar.disabled = !hoja.recetas.length || !descargas;
+      const t = totales(), D = filas();
+      pie.replaceChildren(
+        h('p', {}, h('b', {}, 'PLANILLA DE DÉBITOS · OSFA')),
+        tabla(['Dato', 'Valor'], [['Provincia / Localidad', c.provincia], ['Colegio / Grupo', c.grupo], ['CUIT', c.cuit], ['Farmacia', c.farmacia], ['Carátula cierre', c.caratula],
+          ['Nº de lote', c.lote], ['Bonificación', c.bonif === '' ? 'sin dato' : c.bonif + ' %'], ['Plan', [...new Set(D.map((r) => r.datos.plan))].join(', ')], ['Cantidad de recetas', c.cantidad]]),
+        tabla(['Nº DNI', 'Fecha dispen.', 'Descripción de error', 'Importe 100%', 'A cargo OSFA'],
+          D.map((r) => [r.datos.dni, r.datos.fechaDispensa.split('-').reverse().join('/'), r.descripcion, plata(Number(r.importe100)), plata(Number(r.aCargo))])),
+        D.length ? '' : h('p', {}, 'No hay recetas marcadas para debitar.'),
+        h('p', {}, `Total 100 %: ${plata(t.total100)} · A cargo OSFA: ${plata(t.cargo)} · Bonificación: ${plata(t.bonificacion)}`),
+        h('p', {}, h('b', {}, `A debitar: ${plata(t.aDebitar)}`), ` · Recetas debitadas: ${D.length}`));
+      bajar.disabled = !descargas;
     };
     const dato = (etiqueta, k, tipo = 'text') => campo(etiqueta, entrada(k, tipo, { value: c[k], oninput: (e) => { c[k] = e.target.value; totalizar(); } }));
     const tarjeta = (r, i) => {
@@ -160,7 +174,7 @@ export default async function (raiz) {
         dato('Farmacia', 'farmacia'), dato('Carátula cierre', 'caratula'), dato('Nº de lote', 'lote'), dato('Bonificación %', 'bonif', 'number'),
         dato('Cantidad de recetas', 'cantidad', 'number'), dato('Controlado por', 'controlo'), dato('Observaciones', 'obs'))),
       panel('Recetas leídas', hoja.recetas.length ? h('div', {}, hoja.recetas.map(tarjeta)) : h('p', {}, 'Todavía no se leyó ninguna.')),
-      panel('Totales', pie, bajar));
+      hoja.recetas.length ? panel('Planilla de débitos completa', pie, bajar) : '');
     totalizar();
   }
 
@@ -195,6 +209,7 @@ export default async function (raiz) {
       c.cantidad = hoja.recetas.length;
       for (const f of tanda) { f.leida = true; if (f.asset) { const { id, url, ...resto } = f; await nube.db.doc('fotos/' + id).set(resto).catch(() => {}); } }
       pintarFotos(); pintarPlanilla();
+      zona.lastElementChild?.scrollIntoView({ behavior: 'smooth' });
       decir(`Leídas: ${leidas.length}. Compará cada dato con el original antes de descargar.`, 'ok');
     } catch (e) {
       decir(e?.code === 'not_granted' ? 'No se autorizó el uso de la IA.' : e?.code === 'rate_limited' ? 'Límite de uso alcanzado. Probá más tarde.' : 'No se pudieron leer los archivos. Probá con fotos más nítidas.', 'err');

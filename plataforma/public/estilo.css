@@ -42,3 +42,8 @@ label.btn{color:#fff;margin-right:8px;margin-bottom:8px;font-size:14px}.pdf{disp
 /* Letra y fondo explícitos: que no los cambie el tema del visor o del navegador. */
 html body input,html body select,html body textarea,html body option{color:#222;background-color:#fff;-webkit-text-fill-color:#222;caret-color:#222}
 html body input::placeholder,html body textarea::placeholder{color:#777;-webkit-text-fill-color:#777}
+.minis{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.minis figure{margin:0;position:relative;width:72px}.minis img{width:72px;height:92px;object-fit:cover;border:1px solid var(--ln);border-radius:4px;cursor:zoom-in;display:block}
+.minis figure.grande{width:100%;max-width:520px}.minis figure.grande img{width:100%;height:auto;cursor:zoom-out}
+.minis button{position:absolute;top:2px;right:2px;width:22px;height:22px;padding:0;border-radius:50%;line-height:20px;background:var(--ro)}
+.minis figure.leida img{opacity:.65}

@@ -48,7 +48,7 @@ const conectar = () => (conectar.p ||= (async () => {
     Object.assign(hoja.cab, d.cab); hoja.recetas = d.recetas;
   }
   db.collection('guardadas').onSnapshot((snap) => {
-    guardadas = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.t - a.t); redibujarGuardadas();
+    guardadas = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.t - a.t); redibujarGuardadas(); ordenar();
   }, () => decir('No se pudieron traer las planillas guardadas.', 'err'));
   await new Promise((listo) => {
     db.collection('fotos').onSnapshot((snap) => {
@@ -270,28 +270,64 @@ const descargar = async (c, recetas, fechaControl) => {
 };
 
 /* ---------- pestaña «Planillas debitadas» ---------- */
+/* Dos planillas son la misma si todo lo que se imprime es igual. */
+const huella = (g) => JSON.stringify([['provincia', 'grupo', 'cuit', 'farmacia', 'caratula', 'lote', 'bonif', 'cantidad', 'controlo', 'obs'].map((k) => String(g.cab[k] ?? '')),
+  g.recetas.map((r) => JSON.stringify([r.datos.dni, r.datos.fechaDispensa, r.datos.plan, r.descripcion, Number(r.importe100), Number(r.aCargo)])).sort()]);
+const PLAZO = 30 * 864e5;
+const escribir = async ({ id, ...datos }) => { if (nube) await nube.db.doc('guardadas/' + id).set(datos); };
+let ordenando = false;
+/* Manda las repetidas a la papelera y elimina lo que lleva más de 30 días ahí. */
+async function ordenar() {
+  if (ordenando) return;
+  ordenando = true;
+  try {
+    for (const g of guardadas.filter((x) => x.borrada && Date.now() - x.borrada > PLAZO)) {
+      if (nube) await nube.db.doc('guardadas/' + g.id).delete();
+      guardadas = guardadas.filter((x) => x.id !== g.id);
+    }
+    const vistas = new Set();
+    for (const g of guardadas.filter((x) => !x.borrada)) {
+      const clave = huella(g);
+      if (vistas.has(clave)) { g.borrada = Date.now(); await escribir(g); } else vistas.add(clave);
+    }
+  } catch { decir('No se pudo ordenar las planillas guardadas.', 'err'); }
+  finally { ordenando = false; redibujarGuardadas(); }
+}
+
+/* ---------- pestaña «Planillas debitadas» ---------- */
 export async function planillas(raiz) {
-  const lista_ = h('div');
+  const activas = h('div'), papelera = h('div');
   let abierta = null;
   const cuando = (ms) => new Date(ms).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const diaDe = (ms) => new Date(ms).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  const pintarGuardadas = () => {
-    lista_.replaceChildren(...(guardadas.length ? guardadas.map((g) => {
-      const D = g.recetas.length, quitar = h('button', { className: 'r', onclick: async () => {
-        if (quitar.textContent === 'Eliminar') { quitar.textContent = 'Tocá de nuevo para eliminarla'; return setTimeout(() => (quitar.textContent = 'Eliminar'), 4000); }
-        try { if (nube) await nube.db.doc('guardadas/' + g.id).delete(); guardadas = guardadas.filter((x) => x.id !== g.id); pintarGuardadas(); }
-        catch { decir('No se pudo eliminar.', 'err'); }
-      } }, 'Eliminar');
-      return h('div', { className: 'ok' },
-        h('p', {}, h('b', {}, cuando(g.t)), ` · ${g.cab.farmacia || 'Sin farmacia'} · Carátula ${g.cab.caratula || '—'} · Lote ${g.cab.lote || '—'} · ${D} débito(s) · A debitar ${plata(totalesDe(g.cab, g.recetas).aDebitar)}`),
-        h('button', { onclick: () => { abierta = abierta === g.id ? null : g.id; pintarGuardadas(); } }, abierta === g.id ? 'Ocultar' : 'Ver'), ' ',
-        h('button', { disabled: !descargas, onclick: () => descargar(g.cab, g.recetas, diaDe(g.t)) }, 'Descargar (.xlsx)'), ' ', quitar,
-        abierta === g.id ? tablaExcel(g.cab, g.recetas, diaDe(g.t)) : '');
-    }) : [h('p', {}, 'Todavía no guardaste ninguna.')]));
+  const fila = (g, botones, extra = '') => h('div', { className: g.borrada ? 'av' : 'ok' },
+    h('p', {}, h('b', {}, cuando(g.t)), ` · ${g.cab.farmacia || 'Sin farmacia'} · Carátula ${g.cab.caratula || '—'} · Lote ${g.cab.lote || '—'} · ${g.recetas.length} débito(s) · A debitar ${plata(totalesDe(g.cab, g.recetas).aDebitar)}${extra}`),
+    h('button', { onclick: () => { abierta = abierta === g.id ? null : g.id; pintar(); } }, abierta === g.id ? 'Ocultar' : 'Ver'), ' ', botones,
+    abierta === g.id ? tablaExcel(g.cab, g.recetas, diaDe(g.t)) : '');
+  const mandar = async (g) => {
+    try { g.borrada = Date.now(); await escribir(g); pintar(); decir('Quedó en la papelera por 30 días.', 'ok'); }
+    catch { delete g.borrada; decir('No se pudo eliminar.', 'err'); }
   };
-  raiz.append(panel('Planillas debitadas', lista_));
-  redibujarGuardadas = pintarGuardadas; pintarGuardadas();
-  await conectar(); descargas ||= await usar('downloads'); pintarGuardadas();
+  const restaurar = async (g) => {
+    if (guardadas.some((x) => !x.borrada && huella(x) === huella(g))) return decir('Ya hay una planilla igual guardada.', 'av');
+    const antes = g.borrada;
+    try { delete g.borrada; await escribir(g); pintar(); decir('Planilla restaurada.', 'ok'); }
+    catch { g.borrada = antes; decir('No se pudo restaurar.', 'err'); }
+  };
+  const pintar = () => {
+    const vivas = guardadas.filter((g) => !g.borrada), borradas = guardadas.filter((g) => g.borrada);
+    activas.replaceChildren(...(vivas.length ? vivas.map((g) => fila(g, [
+      h('button', { disabled: !descargas, onclick: () => descargar(g.cab, g.recetas, diaDe(g.t)) }, 'Descargar (.xlsx)'), ' ',
+      h('button', { className: 'r', onclick: () => mandar(g) }, 'Eliminar')].reduce((f, x) => (f.append(x), f), h('span'))))
+      : [h('p', {}, 'Todavía no guardaste ninguna.')]));
+    papelera.replaceChildren(...(borradas.length ? borradas.map((g) => {
+      const dias = Math.max(1, Math.ceil((g.borrada + PLAZO - Date.now()) / 864e5));
+      return fila(g, h('button', { onclick: () => restaurar(g) }, 'Restaurar'), ` · se elimina en ${dias} día(s)`);
+    }) : [h('p', {}, 'La papelera está vacía.')]));
+  };
+  raiz.append(panel('Planillas debitadas', activas), panel('Papelera (30 días)', papelera));
+  redibujarGuardadas = pintar; pintar();
+  await conectar(); descargas ||= await usar('downloads'); await ordenar(); pintar();
 }
 
 export default async function (raiz) {
@@ -436,16 +472,20 @@ export default async function (raiz) {
       debitar: true, descripcion: r.descripcion, importe100: r.importe100, aCargo: r.aCargo, datos: { dni: r.datos.dni, fechaDispensa: r.datos.fechaDispensa, plan: r.datos.plan } })) };
     datos.cab.cantidad ||= hoja.recetas.length;
     datos.cab.plan = [...new Set((datos.recetas.length ? datos.recetas : hoja.recetas).map((r) => r.datos.plan))].join(', ');
-    if (nube) await nube.db.doc('guardadas/' + id).set(datos);
-    if (!guardadas.some((g) => g.id === id)) guardadas.unshift({ id, ...datos });
+    const repetida = guardadas.some((g) => !g.borrada && huella(g) === huella(datos));
+    if (!repetida) {
+      await escribir({ id, ...datos });
+      if (!guardadas.some((g) => g.id === id)) guardadas.unshift({ id, ...datos });
+    }
     hoja.recetas = []; for (const k of Object.keys(hoja.cab)) hoja.cab[k] = '';
     // Las fotos ya usadas se borran para que la próxima no se mezcle.
     for (const f of [...hoja.fotos]) if (f.leida) await borrar(f).catch(() => {});
     pintarFotos(); pintarPlanilla();
+    return repetida;
   };
   const archivar = h('button', { id: 'guardar', onclick: async () => {
     archivar.disabled = true;
-    try { await archivarActual(); decir('Planilla guardada en «Planillas debitadas».', 'ok'); }
+    try { const repetida = await archivarActual(); decir(repetida ? 'Esa planilla ya estaba guardada: no se repitió.' : 'Planilla guardada en «Planillas debitadas».', 'ok'); }
     catch { decir('No se pudo guardar la planilla. Probá de nuevo.', 'err'); }
     finally { archivar.disabled = false; }
   } }, 'Guardar planilla');

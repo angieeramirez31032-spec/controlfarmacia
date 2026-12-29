@@ -1,12 +1,14 @@
 import { $, h, campo, entrada, panel, api, decir } from './util.js';
 import cajas from './cajas.js';
-import escaner from './escaner.js';
+import * as lectura from './escaner.js';
 import mesa from './mesa.js';
 import vademecum from './vademecum.js';
 import farmacias from './farmacias.js';
 
 export const estado = { usuario: null, caja: null, destino: '', alEvento: null };
-const VISTAS = { cajas: ['Cajas y lotes', cajas], escaner: ['Escáner', escaner], mesa: ['Mesa de control', mesa], vademecum: ['Vademécum', vademecum], farmacias: ['Farmacias', farmacias] };
+const VISTAS = { cajas: ['Cajas y lotes', cajas], escaner: ['Escáner', lectura.default], mesa: ['Mesa de control', mesa], vademecum: ['Vademécum', vademecum], farmacias: ['Farmacias', farmacias] };
+// La demo suma la pestaña de planillas guardadas.
+if (lectura.planillas) VISTAS.planillas = ['Planillas debitadas', lectura.planillas];
 
 async function mostrar() {
   const id = location.hash.slice(1) in VISTAS ? location.hash.slice(1) : 'cajas';

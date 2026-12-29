@@ -12,7 +12,22 @@ const ACEPTA = 'image/*,application/pdf';
 const hoy = () => new Date().toLocaleDateString('sv');
 const hoyTexto = () => hoy().split('-').reverse().join('/');
 // La fecha de control sigue al día actual aunque la página quede abierta.
-setInterval(() => { const c = document.querySelector('.planilla tr.fecha td:nth-child(2)'); if (c) c.textContent = hoyTexto(); }, 60000);
+setInterval(() => { const c = document.querySelector('.excel tr.fecha td:nth-child(2)'); if (c) c.textContent = hoyTexto(); }, 60000);
+// Aspecto de hoja de cálculo para la «Planilla completa».
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+.excel{border-collapse:collapse;table-layout:fixed;width:830px;min-width:830px;background:#fff;color:#000;font:13px Calibri,Carlito,Arial,sans-serif;margin-top:10px}
+.excel td{border:1px solid #d4d4d4;padding:3px 6px;height:24px;vertical-align:middle;overflow-wrap:anywhere;color:#000}
+.excel td.x-titulo{background:#bfbfbf;border:2px solid #000;text-align:center}
+.excel td.x-osfa{font-weight:700;font-size:16px;text-align:center}
+.excel td.x-gris{background:#dbdbdb;border:1px solid #000}
+.excel td.x-caja{border:1px solid #000}
+.excel td.x-verde{background:#a9d08e;border:1px solid #000;text-align:center}
+.excel td.x-azul{background:#d6dce4;border:1px solid #000}
+.excel td.x-firma{background:#d9d9d9;border:1px solid #000}
+.excel td.x-r{border-color:#8c8c8c}
+.excel td.x-izq{text-align:left}
+.excel td.x-der{text-align:right}
+.excel td.x-n{font-weight:700}` }));
 export const vista = (i, extra = {}) => h('img', { src: '/api/imagenes/' + i.id, alt: i.tipo, ...extra });
 
 // Se conserva al cambiar de pestaña; se pierde al recargar.
@@ -237,22 +252,33 @@ export default async function (raiz) {
     // Vista con las mismas celdas que la plantilla; se actualiza con cada corrección.
     const totalizar = () => {
       const t = totales(), D = filas();
-      const F = (celdas, clase = '') => h('tr', { className: clase }, Array.from({ length: 5 }, (_, i) => h('td', {}, celdas[i] ?? '')));
-      const renglones = D.map((r) => F([r.datos.dni, r.datos.fechaDispensa.split('-').reverse().join('/'), r.descripcion, plata(Number(r.importe100)), plata(Number(r.aCargo))]));
-      while (renglones.length < 11) renglones.push(F(['', '', '', '', '']));
+      // Cada celda es [valor, estilo, columnas que ocupa]; los estilos copian los de la plantilla.
+      const F = (celdas, clase = '') => h('tr', { className: clase }, celdas.map(([v = '', e = '', n = 1]) => h('td', { className: e, colSpan: n }, v ?? '')));
+      const V = ['', '', 5], dato = (rotulo, valor) => F([[rotulo, 'x-gris'], [valor, 'x-caja'], ['', '', 3]]);
+      const renglones = D.map((r) => F([[r.datos.dni, 'x-r'], [r.datos.fechaDispensa.split('-').reverse().join('/'), 'x-r x-der'], [r.descripcion, 'x-r'], [plata(Number(r.importe100)), 'x-r x-der'], [plata(Number(r.aCargo)), 'x-r x-der']]));
+      while (renglones.length < 11) renglones.push(F(Array.from({ length: 5 }, () => ['', 'x-r'])));
       pie.replaceChildren(
         h('p', {}, h('b', {}, hoja.recetas.length ? 'Archivo listo: ' : 'Planilla en blanco: '), nombreArchivo()), bajar, ' ', nueva,
-        h('div', { className: 'scroll entera' }, h('table', { className: 'planilla' }, h('tbody', {},
-          F(['', '', 'PLANILLA DE DÉBITOS'], 'n'), F(['', '', 'OSFA'], 'n'),
-          F(['PROVINCIA/LOCALIDAD', c.provincia]), F(['COLEGIO/GRUPO', c.grupo]), F(['CUIT', c.cuit]), F(['FARMACIA', c.farmacia]),
-          F(['CARATULA CIERRE', c.caratula]), F(['Nº DE LOTE', c.lote]), F(['BONIFICACION', c.bonif === '' ? '' : c.bonif + ' %']),
-          F(['PLAN', [...new Set((D.length ? D : hoja.recetas).map((r) => r.datos.plan))].join(', '), 'CANTIDAD RECETAS', c.cantidad]),
-          F(['Nº DNI', 'FECHA DISPEN.', 'DESCRIPCION DE ERROR', 'IMPORTE 100%', 'A CARGO OSFA'], 'n'),
-          renglones,
-          F(['', '', 'TOTAL:', plata(t.total100), plata(t.cargo)], 'n'),
-          F(['', '', '', 'BONIFICACION', plata(t.bonificacion)]), F(['', '', '', 'A DEBITAR', plata(t.aDebitar)], 'n'),
-          F(['OBSERVACIONES', c.obs, '', 'CANT.RECETAS DEBITADAS', D.length]),
-          F(['CONTROLADO POR:', c.controlo]), F(['FECHA', hoyTexto()], 'fecha')))));
+        h('div', { className: 'scroll entera' }, h('table', { className: 'excel' },
+          h('colgroup', {}, [148, 160, 247, 165, 110].map((w) => h('col', { style: `width:${w}px` }))),
+          h('tbody', {},
+            F([['', '', 2], ['PLANILLA DE DÉBITOS', 'x-titulo'], ['', '', 2]]), F([['', '', 2], ['OSFA', 'x-osfa'], ['', '', 2]]),
+            dato('PROVINCIA/LOCALIDAD', c.provincia), dato('COLEGIO/GRUPO', c.grupo), dato('CUIT', c.cuit), dato('FARMACIA', c.farmacia),
+            dato('CARATULA CIERRE', c.caratula), dato('Nº DE LOTE', c.lote), dato('BONIFICACION', c.bonif === '' ? '' : Number(c.bonif).toFixed(2).replace('.', ',') + ' %'),
+            F([['PLAN', 'x-gris'], [[...new Set((D.length ? D : hoja.recetas).map((r) => r.datos.plan))].join(', ').toUpperCase(), 'x-caja'], ['CANTIDAD RECETAS', 'x-gris'], [c.cantidad, 'x-caja x-der'], []]),
+            F([V]),
+            F(['Nº DNI', 'FECHA DISPEN.', 'DESCRIPCION DE ERROR', 'IMPORTE 100%', 'A CARGO OSFA'].map((t) => [t, 'x-verde'])),
+            renglones,
+            F([['', '', 2], ['TOTAL:', 'x-caja x-der'], [plata(t.total100), 'x-caja x-der'], [plata(t.cargo), 'x-caja x-der']]),
+            F([V]),
+            F([['', '', 3], ['BONIFICACION', 'x-verde x-izq'], [plata(t.bonificacion), 'x-caja x-der']]),
+            F([['', '', 3], ['A DEBITAR', 'x-verde x-izq'], [plata(t.aDebitar), 'x-caja x-der x-n']]),
+            F([V]),
+            F([['OBSERVACIONES', 'x-azul', 3], ['CANT.RECETAS DEBITADAS', 'x-verde x-izq'], [D.length, 'x-caja x-der']]),
+            F([[c.obs, 'x-r', 3], ['', '', 2]]),
+            F([V]),
+            F([['CONTROLADO POR:', 'x-firma'], [c.controlo, 'x-r'], ['', '', 3]]),
+            F([['FECHA', 'x-firma'], [hoyTexto(), 'x-r'], ['', '', 3]], 'fecha')))));
       bajar.disabled = !descargas || !hoja.recetas.length;
       nueva.hidden = !hoja.recetas.length;
       if (hoja.recetas.length || habia) { habia = hoja.recetas.length > 0; guardarHoja(); }

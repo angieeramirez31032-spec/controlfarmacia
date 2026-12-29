@@ -47,3 +47,5 @@ html body input::placeholder,html body textarea::placeholder{color:#777;-webkit-
 .minis figure.grande{width:100%;max-width:520px}.minis figure.grande img{width:100%;height:auto;cursor:zoom-out}
 .minis button{position:absolute;top:2px;right:2px;width:22px;height:22px;padding:0;border-radius:50%;line-height:20px;background:var(--ro)}
 .minis figure.leida img{opacity:.65}
+.planilla td{min-width:90px;height:28px}.planilla td:first-child{min-width:170px}.planilla td:nth-child(3){min-width:240px}.planilla tr.n td{font-weight:700}
+.scroll.entera{max-height:none;margin-top:10px}

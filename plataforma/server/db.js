@@ -27,7 +27,7 @@ if (!q('SELECT 1 FROM vademecum LIMIT 1').get() && existsSync(semilla)) {
     for (const f of readdirSync(semilla).filter((n) => n.endsWith('.json')).sort()) {
       const d = JSON.parse(readFileSync(new URL(f, semilla), 'utf8'));
       for (const [troquel, ifa, marca, presentacion, laboratorio, v, cob] of JSON.parse(d.items[0]))
-        guardarProducto({ troquel, ifa, marca, presentacion, laboratorio, programa: d.v[v], cobertura: Number(cob), desde: '2026-08-26' });
+        guardarProducto({ troquel, ifa, marca, presentacion, laboratorio, programa: d.v[v], cobertura: Number(cob), desde: d.f.split('/').reverse().join('-') });
     }
   });
 }

@@ -33,7 +33,7 @@ function addRen(d={}){
  const tro=el("input");tro.type="hidden";tro.dataset.k="troquel";tro.value=d.troquel||"";w.append(tro);
  {const c=el("div"),l=el("label","Buscar en vademécum (troquel, marca o droga)"),i=el("input"),s=el("select"),n=el("div",null,"note");l.append(i);const l2=el("label","Producto del vademécum");l2.append(s);c.append(l,l2,n);w.append(c);
   let h=[];
-  const info=()=>{const e=BYT.get(tq(tro.value));n.textContent=e?"Troquel "+e[0][0]+" · "+[...new Set(e.map(v=>v[5]+" "+v[6]+"%"))].join(" / "):"Sin vincular."};
+  const info=()=>{const e=BYT.get(tq(tro.value));n.textContent=e?(e[0][0].startsWith("99000")?"Sin troquel en el listado":"Troquel "+e[0][0])+" · "+[...new Set(e.map(v=>v[5]+" "+v[6]+"%"))].join(" / "):"Sin vincular."};
   const elegir=v=>{tro.value=v?v[0]:"";if(v)w.querySelector('[data-k="med"]').value=vline(v);info();calc()};
   const lista=()=>{s.replaceChildren(new Option(h.length?"Elegí ("+h.length+")":"—",""));h.forEach((v,j)=>s.append(new Option(vline(v),j)))};
   i.oninput=()=>{h=vbuscar(i.value,50);lista()};s.onchange=()=>elegir(h[s.value]);
@@ -164,7 +164,7 @@ Revisá con atención todo lo raro: cambios de color o trazo de tinta, sobreescr
   const T=Array.isArray(d.troqueles)?d.troqueles:[],R=rens(),env=R.reduce((t,r)=>t+(+r.env||0),0),zt=T.map(t=>zona(t.zona)).find(Boolean)||ZONAS.troquel||null;
   if(T.length<env)alerta("Falta troquel","Se dispensaron "+env+" envase(s) y se ven "+T.length+" troquel(es). Si es trazado o falta fotografiarlo, marcá «Está bien».",zt);
   if(T.length>env&&env)alerta("Troqueles de más","Se ven "+T.length+" troquel(es) para "+env+" envase(s).",zt);
-  const esperados=R.map(r=>tq(r.troquel)).filter(Boolean);
+  const esperados=R.map(r=>tq(r.troquel)).filter(t=>t&&!t.startsWith("99000"));
   for(const t of T){const n=tq(t.numero);if(n&&esperados.length&&!esperados.includes(n))alerta("Troquel no coincide","El troquel "+S(t.numero)+" no corresponde a ningún producto cargado.",zona(t.zona))}
   lupas();pintaAlertas();
   say("Lectura lista. Compará cada dato con el original y completá lo pendiente."+(ALERTAS.length?" Hay "+ALERTAS.length+" alerta(s) visual(es) para revisar.":""),ALERTAS.length?"p":"o");calc()
@@ -227,7 +227,7 @@ $("xcie").onclick=()=>{const d=datos();bajar([["CARÁTULA DE CIERRE"],[],["CÓDI
 
 /* vademécum */
 function vtabla(){const q=$("vq").value,p=$("vp").value,tb=$("vtb");tb.replaceChildren();const w=norm(q).split(/\s+/).filter(Boolean);let n=0;
- for(let i=0;i<VAD.length;i++){const v=VAD[i];if(p&&v[5]!==p)continue;if(!w.every(x=>VN[i].includes(x)))continue;if(++n>100)continue;const tr=el("tr");for(const c of[v[0],v[2],v[1],v[3],v[4],v[5],v[6]+"%"])tr.append(el("td",c));tb.append(tr)}
+ for(let i=0;i<VAD.length;i++){const v=VAD[i];if(p&&v[5]!==p)continue;if(!w.every(x=>VN[i].includes(x)))continue;if(++n>100)continue;const tr=el("tr");for(const c of[v[0].startsWith("99000")?"—":v[0],v[2],v[1],v[3],v[4],v[5],v[6]+"%"])tr.append(el("td",c));tb.append(tr)}
  $("vcnt").textContent=VAD.length?"# Registros: "+n+(n>100?" (se muestran 100)":"")+" · Actualizado al "+VFECHA:"Vademécum no cargado."}
 $("vq").oninput=vtabla;$("vp").onchange=vtabla;$("vl").onclick=()=>{$("vq").value="";$("vp").value="";vtabla()};
 

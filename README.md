@@ -5,7 +5,7 @@ Herramienta de apoyo para controlar recetas y armar planillas de débitos y cier
 ## Archivos
 
 - `index.html`, `app.js`: la aplicación.
-- `vademecum/`: vademécum publicado en https://prestadores.iosfa.gob.ar/vademecum (actualizado al 26/08/2026).
+- `vademecum/`: vademécum publicado en https://prestadores.iosfa.gob.ar/vademecum (de https://osfa.gob.ar/vademecum, actualizado al 27/10/2026; los códigos que empiezan con 99000 son internos, para productos sin troquel en ese listado).
 
 ## Funcionamiento
 

@@ -298,6 +298,10 @@ async function ordenar() {
 export async function planillas(raiz) {
   const activas = h('div'), papelera = h('div');
   let abierta = null;
+  // La papelera queda escondida hasta tocar el tacho.
+  const cesto = panel('Papelera (30 días)', papelera);
+  cesto.hidden = true;
+  const tacho = h('button', { id: 'tacho', title: 'Papelera', 'aria-label': 'Papelera', onclick: () => { cesto.hidden = !cesto.hidden; if (!cesto.hidden) cesto.scrollIntoView({ behavior: 'smooth' }); } }, '🗑️');
   const cuando = (ms) => new Date(ms).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const diaDe = (ms) => new Date(ms).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const fila = (g, botones, extra = '') => h('div', { className: g.borrada ? 'av' : 'ok' },
@@ -325,7 +329,7 @@ export async function planillas(raiz) {
       return fila(g, h('button', { onclick: () => restaurar(g) }, 'Restaurar'), ` · se elimina en ${dias} día(s)`);
     }) : [h('p', {}, 'La papelera está vacía.')]));
   };
-  raiz.append(panel('Planillas debitadas', activas), panel('Papelera (30 días)', papelera));
+  raiz.append(panel('Planillas debitadas', activas, h('p', { style: 'text-align:right' }, tacho)), cesto);
   redibujarGuardadas = pintar; pintar();
   await conectar(); descargas ||= await usar('downloads'); await ordenar(); pintar();
 }
